@@ -1,0 +1,33 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "astrovision-engine"
+version = "0.1.0"
+description = "AstroVision C++ orbital engine (SGP4, frames, geodesy) exposed to Python via pybind11"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.28"
+cmake.build-type = "Release"
+build-dir = "build/py-{wheel_tag}"
+wheel.packages = ["python/astrovision_engine"]
+sdist.exclude = ["build/"]
+
+[tool.scikit-build.cmake.define]
+ASTROVISION_BUILD_PYTHON = "ON"
+ASTROVISION_BUILD_TESTS = "OFF"
+
+[tool.uv]
+# Rebuild the extension on `uv sync` whenever C++ sources or build files change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "cmake/**" },
+    { file = "include/**" },
+    { file = "src/**" },
+    { file = "bindings/**" },
+]

@@ -1,0 +1,36 @@
+# uv workspace root (virtual: not itself a package).
+# One environment (.venv) and one lockfile (uv.lock) for the engine bindings and the backend.
+
+[tool.uv.workspace]
+members = ["engine"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pybind11-stubgen>=2.5",
+    # Independent validation oracles (tests only; never used at runtime):
+    "sgp4>=2.23",     # Brandon Rhodes' port of Vallado's reference SGP4 (includes gstime)
+    "skyfield>=1.49",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["engine/tests/python"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "PTH", "DTZ"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[[tool.mypy.overrides]]
+# Validation oracles used in tests ship without type information.
+module = ["sgp4.*", "skyfield.*"]
+ignore_missing_imports = true
