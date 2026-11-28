@@ -73,7 +73,7 @@ SGP4 outputs its state in **TEME** (True Equator, Mean Equinox). That is a quasi
 defined by how the theory was built, not an IAU standard frame. The chain is:
 
 ```
-TEME ──R3(−θ_GMST)──► PEF ──W(xp, yp)──► ITRF/ECEF ──► WGS-84 geodetic (φ, λ, h)
+TEME ──ROT3(θ_GMST)──► PEF ──W(xp, yp)──► ITRF/ECEF ──► WGS-84 geodetic (φ, λ, h)
                                               └──► topocentric SEZ/ENU ──► az, el, range, range-rate
 ```
 
@@ -83,6 +83,9 @@ TEME ──R3(−θ_GMST)──► PEF ──W(xp, yp)──► ITRF/ECEF ──
   modulo 86400 s and converted to radians. Vallado's analysis recommends this
   approximation for TEME → PEF, which is why we use it rather than the more modern
   Earth Rotation Angle.
+- **Rotation convention:** `ROTn` are *passive* (frame) rotations, as in Vallado:
+  `ROT3(θ) = [[cos θ, sin θ, 0], [−sin θ, cos θ, 0], [0, 0, 1]]`. So `r_PEF = ROT3(θ_GMST)·r_TEME`
+  (see `engine/include/astrovision/vec3.hpp` and its tests).
 - **Velocity transform:** the velocity in PEF must subtract the rotation of the frame:
   `v_PEF = R·v_TEME − ω⊕ × r_PEF`, with ω⊕ = 7.292115146706979 × 10⁻⁵ rad/s.
 - **Polar motion** W is identity for now. With |xp|, |yp| ≲ 0.5″ the error is
