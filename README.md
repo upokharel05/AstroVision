@@ -15,18 +15,48 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 | `backend/` | FastAPI service: ingestion, storage, REST API |
 | `frontend/` | Vite + React + TypeScript console (CesiumJS) |
 | `docs/` | Architecture, ADRs, mathematical notes |
-| `scripts/` | Developer environment helpers |
+| `scripts/` | Developer helpers (`dev-env.ps1`, `generate-stubs.ps1`) |
 
 ## Status
-Phase 1 (foundation) is in progress. See `docs/architecture.md`.
+Phase 1 (foundation) is complete: build tooling, test infrastructure, the C++ ↔ Python
+bridge, the backend skeleton, frontend tooling and CI. Orbital propagation (SGP4) is Phase 2.
+See `docs/architecture.md`.
 
-## Prerequisites (Windows)
-- Visual Studio 2022 Build Tools with the **Desktop development with C++** workload
-- [uv](https://docs.astral.sh/uv/) (Python 3.12), then `uv tool install cmake` and `uv tool install ninja`
-- Node.js ≥ 20
-- Git
+## Prerequisites
+- **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload
+  (the Python extension must be built with MSVC to match python.org CPython).
+  **Linux:** gcc ≥ 13.
+- [uv](https://docs.astral.sh/uv/), then `uv tool install cmake` and `uv tool install ninja`
+- Node.js ≥ 22, Git
 
-Linux builds use gcc ≥ 12 with the `gcc-*` CMake presets.
+## Quick start
+```powershell
+# Python environment: builds the C++ extension and installs engine + backend (one .venv)
+uv sync --all-packages
+uv run pytest                                   # binding + backend tests
+
+# Run the stack
+uv run uvicorn astrovision_api.main:app --reload --port 8000
+cd frontend; npm ci; npm run dev                # http://localhost:5173
+```
+
+### C++ engine on its own
+```powershell
+. .\scripts\dev-env.ps1                          # Windows: enter the x64 MSVC environment
+cd engine
+cmake --preset msvc-debug; cmake --build --preset msvc-debug; ctest --preset msvc-debug
+# Linux: use the gcc-debug / gcc-release presets
+```
+
+### Checks (same as CI)
+| Area | Commands |
+|---|---|
+| C++ | `ctest --preset <preset>`, warnings are errors |
+| Python | `uv run ruff format --check engine/python engine/tests/python backend`, `uv run ruff check …`, `uv run mypy engine/python/astrovision_engine engine/tests/python backend/src backend/tests`, `uv run pytest` |
+| Frontend | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
+
+After changing `engine/bindings/`, run `.\scripts\generate-stubs.ps1` to refresh the type stub
+(CI fails if it is stale).
 
 ## Data sources
 Orbital elements: [CelesTrak](https://celestrak.org) GP data (OMM JSON). Please respect

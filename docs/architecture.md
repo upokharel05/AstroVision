@@ -128,10 +128,18 @@ telemetry."*
 | Concern | Tool |
 |---|---|
 | C++ build | CMake ≥ 3.28 + Ninja, presets `msvc-*` (Windows) and `gcc-*` (Linux/Docker/CI) |
-| C++ deps | GoogleTest and pybind11 via FetchContent (pinned); Vallado SGP4 vendored |
-| Python | uv, scikit-build-core, FastAPI, pydantic v2, SQLAlchemy 2, structlog, pytest, ruff, mypy |
+| C++ deps | GoogleTest 1.15.2 via FetchContent; pybind11 from the Python build environment; Vallado SGP4 vendored (Phase 2) |
+| Python | uv workspace (root `pyproject.toml`, one `.venv`, one `uv.lock`); scikit-build-core builds the extension; FastAPI, pydantic v2, pydantic-settings, structlog; pytest, ruff, mypy `--strict` |
 | Validation oracles (tests only) | `sgp4` (Rhodes' port of Vallado), `skyfield` |
-| Frontend | Vite, React, TypeScript, ESLint, Vitest; CesiumJS with offline NaturalEarthII imagery |
-| CI | GitHub Actions: Windows/MSVC and Ubuntu/gcc |
+| Frontend | Vite 8, React 19, TypeScript 7, oxlint, Vitest + Testing Library; CesiumJS with offline NaturalEarthII imagery (Phase 4) |
+| CI | GitHub Actions: C++ on MSVC and GCC (Debug + Release), Python on Windows and Linux, frontend on Linux |
+
+Departures from the original plan, made during Phase 1:
+- **oxlint instead of ESLint.** create-vite 9 ships it as the default. It is much faster and
+  covers the rules we need.
+- **httpx2 for the FastAPI TestClient.** Starlette 1.10 deprecates httpx for its test client.
+- **pybind11 comes from the build environment, not FetchContent.** That keeps the binding
+  dependency pinned in one place (`engine/pyproject.toml`).
+- **SQLAlchemy is deferred to Phase 3,** when storage actually needs it.
 
 See `docs/adr/` for the reasoning behind each major decision.
