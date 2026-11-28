@@ -20,4 +20,17 @@ public:
     using Error::Error;
 };
 
+/// Malformed input text (e.g. a TLE with a bad checksum or an unreadable field).
+class ParseError : public Error {
+public:
+    using Error::Error;
+};
+
+/// Orbital elements are syntactically valid but physically or numerically unusable
+/// (e.g. eccentricity >= 1), or SGP4 rejected them at epoch.
+class InvalidElementsError : public Error {
+public:
+    using Error::Error;
+};
+
 } // namespace astrovision

@@ -142,4 +142,5 @@ Departures from the original plan, made during Phase 1:
   dependency pinned in one place (`engine/pyproject.toml`).
 - **SQLAlchemy is deferred to Phase 3,** when storage actually needs it.
 
-See `docs/adr/` for the reasoning behind each major decision.
+See `docs/adr/` for the reasoning behind each major decision, and `docs/math/` for the
+mathematics and its validation (`docs/math/sgp4-verification.md`).

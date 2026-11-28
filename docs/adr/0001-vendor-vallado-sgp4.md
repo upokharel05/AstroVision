@@ -17,7 +17,10 @@ C-style interface (`elsetrec`, global-style option flags) never leaks into the r
 engine.
 
 ## Consequences
-- The engine is validated against the official verification set (`SGP4-VER.TLE` →
-  `tcppver.out`) that ships with the reference code.
+- The engine is validated against the official verification set: `SGP4-VER.TLE` with the
+  archive's `.e` ephemerides (AFSPC mode) and python-sgp4's `tcppver.out` (improved mode).
+  It agrees to the printed precision (≤ 5×10⁻⁹ km). See `docs/math/sgp4-verification.md`.
+- The distributor states the code carries no license and asks for citation. The terms are
+  quoted verbatim in `engine/third_party/vallado_sgp4/LICENSE.txt`.
 - Upstream fixes can be merged by diffing the vendored files.
 - We still own, and test, everything around the theory: parsing, time handling and frames.

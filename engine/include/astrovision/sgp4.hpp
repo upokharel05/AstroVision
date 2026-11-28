@@ -1,0 +1,127 @@
+#pragma once
+/// @file sgp4.hpp
+/// SGP4/SDP4 propagation of GP mean elements.
+///
+/// Implementation: the reference C++ SGP4 of Vallado, Crawford, Hujsak & Kelso,
+/// "Revisiting Spacetrack Report #3", AIAA 2006-6753 (2006), vendored unmodified in
+/// engine/third_party/vallado_sgp4 (see PROVENANCE.md and LICENSE.txt there).
+/// Main page: https://celestrak.org/publications/AIAA/2006-6753/
+///
+/// Output frame: TEME (True Equator, Mean Equinox of date), the quasi-inertial frame SGP4 is
+/// defined in. Convert to Earth-fixed coordinates with the frames module before computing
+/// latitude/longitude or look angles.
+///
+/// Every result is a *calculated* state from public mean elements, not telemetry.
+
+#include <astrovision/elements.hpp>
+#include <astrovision/time.hpp>
+#include <astrovision/vec3.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string_view>
+#include <vector>
+
+namespace astrovision {
+
+/// Gravity constants inside SGP4. GP elements are fitted with WGS-72, so use WGS-72 unless
+/// reproducing a legacy computation. These choices affect SGP4 only, never geodesy.
+enum class Sgp4Gravity : std::uint8_t {
+    wgs72,     ///< WGS-72 (default; what GP elements are fitted with)
+    wgs72_old, ///< WGS-72 with the legacy xke value of STR#3
+    wgs84,     ///< WGS-84 (not recommended for GP elements)
+};
+
+/// SGP4 operation mode (Vallado et al. 2006, §"Operation Mode").
+enum class Sgp4Mode : std::uint8_t {
+    afspc,    ///< 'a': reproduce AFSPC behaviour (node wrapping in deep-space periodics)
+    improved, ///< 'i': the paper's "improved" mode (smoother deep-space node handling)
+};
+
+struct Sgp4Options {
+    Sgp4Gravity gravity{Sgp4Gravity::wgs72};
+    /// AFSPC mode by default: the elements were produced by AFSPC's implementation.
+    Sgp4Mode mode{Sgp4Mode::afspc};
+};
+
+/// Outcome of a propagation, matching the reference implementation's error codes.
+enum class Sgp4Status : std::uint8_t {
+    ok = 0,
+    mean_eccentricity_out_of_range = 1,      ///< mean e >= 1 or e < -0.001
+    mean_motion_non_positive = 2,            ///< mean motion <= 0 (drag-driven)
+    perturbed_eccentricity_out_of_range = 3, ///< lunisolar-perturbed e outside [0, 1]
+    semi_latus_rectum_negative = 4,          ///< p < 0
+    decayed = 6,                             ///< orbit radius below 1 Earth radius
+};
+
+[[nodiscard]] std::string_view to_string(Sgp4Status status);
+
+/// Position and velocity in TEME.
+struct TemeState {
+    Vec3 position_km;
+    Vec3 velocity_km_s;
+};
+
+/// One propagation result. `state` holds NaNs unless `status == Sgp4Status::ok`.
+struct Sgp4Sample {
+    Sgp4Status status{Sgp4Status::ok};
+    TemeState state{};
+
+    [[nodiscard]] bool ok() const { return status == Sgp4Status::ok; }
+};
+
+/// The values handed to `sgp4init`, in SGP4's internal units. Exposed so the unit conversions
+/// can be verified against the reference `twoline2rv` field by field.
+struct Sgp4InitInputs {
+    double epoch_days_since_1950; ///< days since 1949-12-31 0h UTC
+    double bstar;                 ///< [1/ER]
+    double ndot;                  ///< [rad/min²]
+    double nddot;                 ///< [rad/min³]
+    double ecco;
+    double argpo; ///< [rad]
+    double inclo; ///< [rad]
+    double mo;    ///< [rad]
+    double no_kozai; ///< [rad/min]
+    double nodeo; ///< [rad]
+};
+
+/// Converts published elements to `sgp4init` inputs, exactly as `twoline2rv` does.
+[[nodiscard]] Sgp4InitInputs to_sgp4_init_inputs(const MeanElements& elements);
+
+namespace detail {
+struct Sgp4Record; // wraps Vallado's elsetrec; defined in sgp4.cpp
+}
+
+/// An initialised SGP4 propagator for one element set.
+///
+/// Immutable and safe to share between threads: each call propagates a private copy of the
+/// initialised satellite record. This matters because the reference `sgp4()` caches its
+/// deep-space resonance integrator state inside the record. The copy costs about 1.5 KB.
+class Sgp4Propagator {
+public:
+    /// @throws InvalidElementsError if the elements are invalid or SGP4 fails at epoch.
+    explicit Sgp4Propagator(const MeanElements& elements, const Sgp4Options& options = {});
+
+    /// Propagates to `minutes_since_epoch` (may be negative).
+    [[nodiscard]] Sgp4Sample propagate(double minutes_since_epoch) const;
+
+    /// Propagates to a UTC instant.
+    [[nodiscard]] Sgp4Sample propagate(UtcTime t) const;
+
+    /// Propagates to many times, in the order given, reusing one record so the deep-space
+    /// integrator can continue from the previous step. Results are identical to calling
+    /// propagate() for each time individually (verified in the tests).
+    [[nodiscard]] std::vector<Sgp4Sample> propagate(std::span<const double> minutes_since_epoch) const;
+
+    /// Minutes from the element epoch to `t`, computed from two-part Julian dates.
+    [[nodiscard]] double minutes_since_epoch(UtcTime t) const;
+
+    [[nodiscard]] const MeanElements& elements() const noexcept;
+    [[nodiscard]] const Sgp4Options& options() const noexcept;
+
+private:
+    std::shared_ptr<const detail::Sgp4Record> record_;
+};
+
+} // namespace astrovision

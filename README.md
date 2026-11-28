@@ -18,9 +18,10 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 | `scripts/` | Developer helpers (`dev-env.ps1`, `generate-stubs.ps1`) |
 
 ## Status
-Phase 1 (foundation) is complete: build tooling, test infrastructure, the C++ ↔ Python
-bridge, the backend skeleton, frontend tooling and CI. Orbital propagation (SGP4) is Phase 2.
-See `docs/architecture.md`.
+- **Phase 1 (foundation):** complete.
+- **Phase 2 (orbital engine):** in progress. Vallado's reference SGP4 is integrated and
+  passes the official verification suite at the oracles' printed precision
+  (`docs/math/sgp4-verification.md`). TEME → Earth-fixed transforms and OMM parsing are next.
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload
@@ -57,6 +58,11 @@ cmake --preset msvc-debug; cmake --build --preset msvc-debug; ctest --preset msv
 
 After changing `engine/bindings/`, run `.\scripts\generate-stubs.ps1` to refresh the type stub
 (CI fails if it is stale).
+
+## Acknowledgements
+SGP4: Vallado, D. A., Crawford, P., Hujsak, R., Kelso, T. S., *Revisiting Spacetrack
+Report #3*, AIAA 2006-6753 (2006), <https://celestrak.org/publications/AIAA/2006-6753/>.
+The reference C++ implementation is vendored unmodified in `engine/third_party/vallado_sgp4/`.
 
 ## Data sources
 Orbital elements: [CelesTrak](https://celestrak.org) GP data (OMM JSON). Please respect
