@@ -261,7 +261,7 @@ MeanElements parse_tle(std::string_view line1, std::string_view line2,
     } else {
         fail({1, 8, 8, "classification"}, line1.substr(7, 1), "expected U, C or S");
     }
-    el.international_designator = std::string(trim(line1.substr(9, 8)));
+    el.international_designator = normalize_international_designator(line1.substr(9, 8));
 
     // Epoch: two-digit year (57-99 → 1957-1999, 00-56 → 2000-2056) and day of year with
     // fraction (day 1.0 = Jan 1, 0h UTC). Integer and fractional parts are parsed

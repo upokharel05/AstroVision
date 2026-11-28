@@ -25,7 +25,8 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
   against the paper's Appendix C and against Skyfield (`docs/math/frames.md`). WGS-84
   geodetic coordinates and observer look angles (azimuth, elevation, range, range-rate) are
   exact to round-off and agree with Skyfield to ~1e-13 rad (`docs/math/geodesy-topocentric.md`).
-  OMM parsing is next, then pass prediction (Phase 5).
+  CCSDS OMM parsing is validated against the same element sets in TLE form
+  (`docs/math/omm.md`). Next: Phase 3 (CelesTrak ingestion, storage, REST API).
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload

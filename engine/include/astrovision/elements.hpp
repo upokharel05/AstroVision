@@ -14,13 +14,16 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace astrovision {
 
 struct MeanElements {
     /// NORAD catalogue number. TLEs support up to 339999 with Alpha-5; OMM supports up to 9 digits.
     std::uint32_t catalog_number{0};
-    /// COSPAR international designator as published (e.g. "98067A"); may be empty.
+    /// COSPAR international designator in canonical form "YYYY-NNNP[PP]" (e.g. "1998-067A"),
+    /// whichever format it came from; empty if not published. See
+    /// normalize_international_designator().
     std::string international_designator;
     /// Security classification: 'U' unclassified, 'C' classified, 'S' secret.
     char classification{'U'};
@@ -49,7 +52,9 @@ struct MeanElements {
     /// Not used by SGP4.
     double mean_motion_ddot{0.0};
 
-    /// Ephemeris type (0 = SGP4 for published GP data).
+    /// Ephemeris type. Distributed GP data uses 0; 2 and 3 are the historical SGP4/SDP4
+    /// codes. 4 marks SGP4-XP element sets, which are fitted to a different theory and are
+    /// rejected by validate().
     int ephemeris_type{0};
     /// Element set number.
     int element_set_number{0};
@@ -58,8 +63,17 @@ struct MeanElements {
 };
 
 /// Checks that the elements lie in the domain SGP4 accepts: finite values, mean motion > 0,
-/// eccentricity in [0, 1), inclination in [0, 180] deg, angles in [0, 360] deg.
+/// eccentricity in [0, 1), inclination in [0, 180] deg, angles in [0, 360] deg, and an
+/// ephemeris type of the SGP4/SDP4 family (0, 2 or 3). SGP4-XP (type 4) element sets are
+/// refused: propagating them with standard SGP4 gives wrong positions without any warning.
 /// @throws InvalidElementsError naming the first offending field.
 void validate(const MeanElements& elements);
+
+/// Canonical COSPAR designator "YYYY-NNNP[PP]" from either the TLE form "YYNNNP[PP]" (two-digit
+/// year, 57-99 → 19xx) or an already canonical OMM OBJECT_ID. Surrounding blanks are ignored.
+/// Returns "" for blank input or the OMM placeholder "UNKNOWN". Text in neither form is
+/// returned trimmed but otherwise unchanged: the designator is metadata and must not make an
+/// otherwise valid element set unusable.
+[[nodiscard]] std::string normalize_international_designator(std::string_view text);
 
 } // namespace astrovision

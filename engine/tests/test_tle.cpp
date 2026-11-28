@@ -36,7 +36,7 @@ TEST(Tle, ParsesIssExampleFields) {
     const MeanElements el = parse_tle(kIss1, kIss2);
     EXPECT_EQ(el.catalog_number, 25544u);
     EXPECT_EQ(el.classification, 'U');
-    EXPECT_EQ(el.international_designator, "98067A");
+    EXPECT_EQ(el.international_designator, "1998-067A"); // normalised from "98067A"
     // 2008 day 264.51782528 = 2008-09-20 + 0.51782528 d; JD(2008-09-20 0h) = 2454729.5.
     EXPECT_DOUBLE_EQ(el.epoch.whole, 2454729.5);
     EXPECT_DOUBLE_EQ(el.epoch.fraction, 0.51782528);

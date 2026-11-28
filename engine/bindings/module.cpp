@@ -13,6 +13,7 @@
 #include <astrovision/error.hpp>
 #include <astrovision/frames.hpp>
 #include <astrovision/geodesy.hpp>
+#include <astrovision/omm.hpp>
 #include <astrovision/sgp4.hpp>
 #include <astrovision/time.hpp>
 #include <astrovision/tle.hpp>
@@ -164,6 +165,23 @@ PYBIND11_MODULE(_core, m) {
         },
         py::arg("line1"), py::arg("line2"), py::arg("verify_checksum") = true,
         "Parses a two-line element set. Raises ParseError or InvalidElementsError.");
+
+    m.def(
+        "parse_omm", [](const av::OmmFields& fields) { return av::parse_omm(fields); },
+        py::arg("fields"),
+        "Mean elements from one OMM record given as {CCSDS keyword: value text}.\n\n"
+        "Pass the original decimal text, e.g. from\n"
+        "json.loads(..., parse_float=str, parse_int=str).\n"
+        "Raises ParseError or InvalidElementsError.");
+
+    m.def(
+        "parse_ccsds_epoch", [](const std::string& text) { return av::parse_ccsds_epoch(text); },
+        py::arg("text"), "CCSDS UTC epoch (calendar or ordinal form) -> JulianDate.");
+
+    m.def(
+        "normalize_international_designator",
+        [](const std::string& text) { return av::normalize_international_designator(text); },
+        py::arg("text"), "Canonical COSPAR designator 'YYYY-NNNP[PP]' from TLE or OMM form.");
 
     // ---- SGP4 -------------------------------------------------------------------------------
     py::enum_<av::Sgp4Gravity>(m, "Sgp4Gravity")

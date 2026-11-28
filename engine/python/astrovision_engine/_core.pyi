@@ -4,6 +4,7 @@ AstroVision orbital engine (C++). Use the astrovision_engine package, not _core.
 
 from __future__ import annotations
 
+import collections.abc
 import typing
 
 __all__: list[str] = [
@@ -33,6 +34,9 @@ __all__: list[str] = [
     "julian_date_from_unix_ns",
     "julian_date_to_unix_ns",
     "look_angles",
+    "normalize_international_designator",
+    "parse_ccsds_epoch",
+    "parse_omm",
     "parse_tle",
     "teme_to_itrf_unix_ns",
     "teme_to_pef_angle",
@@ -453,6 +457,25 @@ def look_angles(
 ) -> LookAngles:
     """
     Azimuth, elevation, range and range-rate of an ITRF state seen from `observer`.
+    """
+
+def normalize_international_designator(text: str) -> str:
+    """
+    Canonical COSPAR designator 'YYYY-NNNP[PP]' from TLE or OMM form.
+    """
+
+def parse_ccsds_epoch(text: str) -> JulianDate:
+    """
+    CCSDS UTC epoch (calendar or ordinal form) -> JulianDate.
+    """
+
+def parse_omm(fields: collections.abc.Mapping[str, str]) -> MeanElements:
+    """
+    Mean elements from one OMM record given as {CCSDS keyword: value text}.
+
+    Pass the original decimal text, e.g. from
+    json.loads(..., parse_float=str, parse_int=str).
+    Raises ParseError or InvalidElementsError.
     """
 
 def parse_tle(line1: str, line2: str, verify_checksum: bool = True) -> MeanElements:

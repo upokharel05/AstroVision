@@ -171,4 +171,4 @@ would show up as a factor of 57 or 1440. Further checks:
   Skyfield + python-sgp4 to 0.1 µm.
 - Python bindings for parsing, propagation and frames: done.
 - ITRF → geodetic and topocentric: done; see `geodesy-topocentric.md`.
-- Still to do: OMM parsing.
+- OMM parsing: done; see `omm.md`. Phase 2's engine scope is complete.
