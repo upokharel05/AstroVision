@@ -2,8 +2,9 @@
 
 GMST (IAU-82) is checked three ways:
   1. Against the same formula evaluated in exact rational arithmetic (``fractions.Fraction``).
-     Our float64 result agrees to ~1e-11 rad. The residual comes from rounding the ~8.5e8 s
-     linear term (ulp ~1.2e-7 s, i.e. ~9e-12 rad).
+     The engine folds the 876600·3600·T term into 86400·frac(D) (exact, since it is whole
+     days plus a day fraction), which leaves no term above ~3.5e6 s. Measured agreement:
+     ≤ 3.3e-13 rad over 1950-2100. Evaluating the formula naively gives ~1.7e-11 rad.
   2. Against ``sgp4.propagation.gstime`` (Rhodes' port of Vallado), the same model. gstime takes
      a *single-double* JD, so its input is quantised to ~40 µs. Half an ulp (20 µs) times
      Earth's rotation rate (7.29e-5 rad/s) is ~1.5e-9 rad of reference noise, which is why
@@ -25,7 +26,7 @@ from sgp4.propagation import gstime
 from skyfield.api import load
 
 ARCSEC = math.pi / (180 * 3600)
-EXACT_TOL_RAD = 5e-11  # ~10 µas; float64 rounding of the linear term (see module docstring)
+EXACT_TOL_RAD = 1e-12  # ~0.2 µas; see module docstring
 GSTIME_TOL_RAD = 2e-9  # gstime's single-double JD input noise (see module docstring)
 
 

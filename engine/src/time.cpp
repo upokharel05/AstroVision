@@ -102,8 +102,19 @@ double julian_centuries_since_j2000(const JulianDate& jd) {
 double gmst_iau82(const JulianDate& jd_ut1) {
     const double t = julian_centuries_since_j2000(jd_ut1);
 
-    // Vallado eq. 3-45, evaluated in seconds of time.
-    const double seconds = 67310.54841 + (876600.0 * 3600.0 + 8640184.812866) * t +
+    // Vallado eq. 3-45:
+    //   θ[s] = 67310.54841 + (876600·3600 + 8640184.812866)·T + 0.093104·T² − 6.2e-6·T³.
+    // The term 876600·3600·T equals 86400·D seconds, with D the days since J2000, i.e. whole
+    // days plus 86400·frac(D); whole days vanish modulo one sidereal revolution of 86400 s.
+    // Evaluating it directly would put ~1.3e9 s into a double (ulp 2.4e-7 s ≈ 1.7e-11 rad),
+    // so we use frac(D) instead. From the split date, D = (whole − 2451545) + fraction, and
+    // frac(D) is computed from the parts exactly.
+    const double d_whole = jd_ut1.whole - kJdJ2000; // exact: small (half-)integer
+    double day_fraction = std::fmod(std::fmod(d_whole, 1.0) + jd_ut1.fraction, 1.0);
+    if (day_fraction < 0.0) {
+        day_fraction += 1.0;
+    }
+    const double seconds = 67310.54841 + kSecondsPerDay * day_fraction + 8640184.812866 * t +
                            0.093104 * t * t - 6.2e-6 * t * t * t;
 
     // 1 s of sidereal time = 360°/86400 = 1/240 degree.
