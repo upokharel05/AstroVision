@@ -1,0 +1,23 @@
+[project]
+name = "astrovision-api"
+version = "0.1.0"
+description = "AstroVision backend: orbital data ingestion and REST API over the C++ engine"
+requires-python = ">=3.12"
+dependencies = [
+    "astrovision-engine",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "structlog>=24.4",
+]
+
+[tool.uv.sources]
+astrovision-engine = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/astrovision_api"]

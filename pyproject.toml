@@ -2,7 +2,7 @@
 # One environment (.venv) and one lockfile (uv.lock) for the engine bindings and the backend.
 
 [tool.uv.workspace]
-members = ["engine"]
+members = ["engine", "backend"]
 
 [dependency-groups]
 dev = [
@@ -10,14 +10,15 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pybind11-stubgen>=2.5",
+    "httpx2",        # HTTP client used by Starlette/FastAPI TestClient (preferred over httpx)
     # Independent validation oracles (tests only; never used at runtime):
     "sgp4>=2.23",     # Brandon Rhodes' port of Vallado's reference SGP4 (includes gstime)
     "skyfield>=1.49",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["engine/tests/python"]
-addopts = "-ra --strict-markers"
+testpaths = ["engine/tests/python", "backend/tests"]
+addopts = "-ra --strict-markers --import-mode=importlib"
 
 [tool.ruff]
 line-length = 100
@@ -29,6 +30,7 @@ select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF", "PTH", "DTZ"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 # Validation oracles used in tests ship without type information.
