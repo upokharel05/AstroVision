@@ -170,4 +170,5 @@ would show up as a factor of 57 or 1440. Further checks:
 - TEME → ITRF: done; see `frames.md`. The end-to-end chain (TLE → SGP4 → ITRF) agrees with
   Skyfield + python-sgp4 to 0.1 µm.
 - Python bindings for parsing, propagation and frames: done.
-- Still to do: ITRF → geodetic and topocentric transforms, and OMM parsing.
+- ITRF → geodetic and topocentric: done; see `geodesy-topocentric.md`.
+- Still to do: OMM parsing.

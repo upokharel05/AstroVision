@@ -12,9 +12,11 @@
 #include <astrovision/elements.hpp>
 #include <astrovision/error.hpp>
 #include <astrovision/frames.hpp>
+#include <astrovision/geodesy.hpp>
 #include <astrovision/sgp4.hpp>
 #include <astrovision/time.hpp>
 #include <astrovision/tle.hpp>
+#include <astrovision/topocentric.hpp>
 #include <astrovision/version.hpp>
 
 #include <pybind11/pybind11.h>
@@ -268,4 +270,56 @@ PYBIND11_MODULE(_core, m) {
 
     m.def("earth_rotation_rate", &av::earth_rotation_rate, py::arg("length_of_day_s") = 0.0,
           "Earth's inertial rotation rate including the LOD correction [rad/s].");
+
+    // ---- Geodesy ----------------------------------------------------------------------------
+    py::class_<av::Geodetic>(m, "Geodetic", "WGS-84 geodetic coordinates (radians, km).")
+        .def(py::init([](double lat, double lon, double h) {
+                 av::Geodetic g{lat, lon, h};
+                 (void)av::geodetic_to_ecef(g); // validates
+                 return g;
+             }),
+             py::arg("latitude_rad"), py::arg("longitude_rad"), py::arg("height_km") = 0.0)
+        .def_static("from_degrees", &av::Geodetic::from_degrees, py::arg("latitude_deg"),
+                    py::arg("longitude_deg"), py::arg("height_km") = 0.0)
+        .def_readonly("latitude_rad", &av::Geodetic::latitude_rad)
+        .def_readonly("longitude_rad", &av::Geodetic::longitude_rad)
+        .def_readonly("height_km", &av::Geodetic::height_km)
+        .def("__repr__", [](const av::Geodetic& g) {
+            std::ostringstream os;
+            os << std::setprecision(12) << "Geodetic(latitude_rad=" << g.latitude_rad
+               << ", longitude_rad=" << g.longitude_rad << ", height_km=" << g.height_km << ")";
+            return os.str();
+        });
+
+    m.def(
+        "geodetic_to_itrf",
+        [](const av::Geodetic& g) { return to_triple(av::geodetic_to_ecef(g)); }, py::arg("site"),
+        "WGS-84 geodetic -> ITRF position [km].");
+    m.def(
+        "itrf_to_geodetic", [](const Triple& r) { return av::ecef_to_geodetic(to_vec3(r)); },
+        py::arg("position_itrf_km"), "ITRF position [km] -> WGS-84 geodetic (exact inverse).");
+
+    // ---- Topocentric ------------------------------------------------------------------------
+    py::class_<av::Observer>(m, "Observer", "Ground observer on the WGS-84 ellipsoid.")
+        .def(py::init<const av::Geodetic&>(), py::arg("site"))
+        .def_property_readonly("site", &av::Observer::site)
+        .def_property_readonly("position_itrf_km",
+                               [](const av::Observer& o) { return to_triple(o.position_itrf_km()); });
+
+    py::class_<av::LookAngles>(m, "LookAngles",
+                               "Geometric look angles (no refraction). Azimuth from north via east.")
+        .def_readonly("azimuth_rad", &av::LookAngles::azimuth_rad)
+        .def_readonly("elevation_rad", &av::LookAngles::elevation_rad)
+        .def_readonly("range_km", &av::LookAngles::range_km)
+        .def_readonly("range_rate_km_s", &av::LookAngles::range_rate_km_s)
+        .def_property_readonly("enu_km",
+                               [](const av::LookAngles& la) { return to_triple(la.enu_km); });
+
+    m.def(
+        "look_angles",
+        [](const av::Observer& o, const Triple& r, const Triple& v) {
+            return av::look_angles(o, av::EcefState{to_vec3(r), to_vec3(v)});
+        },
+        py::arg("observer"), py::arg("position_itrf_km"), py::arg("velocity_itrf_km_s"),
+        "Azimuth, elevation, range and range-rate of an ITRF state seen from `observer`.");
 }

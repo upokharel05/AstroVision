@@ -22,8 +22,10 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 - **Phase 2 (orbital engine):** in progress. Vallado's reference SGP4 is integrated and
   passes the official verification suite at the oracles' printed precision
   (`docs/math/sgp4-verification.md`). TEME → Earth-fixed (ITRF) transforms are validated
-  against the paper's Appendix C and against Skyfield (`docs/math/frames.md`). Geodetic and
-  topocentric coordinates and OMM parsing are next.
+  against the paper's Appendix C and against Skyfield (`docs/math/frames.md`). WGS-84
+  geodetic coordinates and observer look angles (azimuth, elevation, range, range-rate) are
+  exact to round-off and agree with Skyfield to ~1e-13 rad (`docs/math/geodesy-topocentric.md`).
+  OMM parsing is next, then pass prediction (Phase 5).
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload

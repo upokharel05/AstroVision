@@ -9,10 +9,13 @@ import typing
 __all__: list[str] = [
     "AstroVisionError",
     "EarthOrientation",
+    "Geodetic",
     "InvalidArgumentError",
     "InvalidElementsError",
     "JulianDate",
+    "LookAngles",
     "MeanElements",
+    "Observer",
     "ParseError",
     "Sgp4Gravity",
     "Sgp4Mode",
@@ -21,12 +24,15 @@ __all__: list[str] = [
     "Sgp4Status",
     "TemeEquinox",
     "earth_rotation_rate",
+    "geodetic_to_itrf",
     "gmst_iau82",
+    "itrf_to_geodetic",
     "itrf_to_teme_unix_ns",
     "julian_centuries_since_j2000",
     "julian_date_from_calendar",
     "julian_date_from_unix_ns",
     "julian_date_to_unix_ns",
+    "look_angles",
     "parse_tle",
     "teme_to_itrf_unix_ns",
     "teme_to_pef_angle",
@@ -309,6 +315,55 @@ class EarthOrientation:
     @property
     def ut1_minus_utc_s(self) -> float: ...
 
+class Geodetic:
+    """
+    WGS-84 geodetic coordinates (radians, km).
+    """
+    @staticmethod
+    def from_degrees(
+        latitude_deg: typing.SupportsFloat | typing.SupportsIndex,
+        longitude_deg: typing.SupportsFloat | typing.SupportsIndex,
+        height_km: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+    ) -> Geodetic: ...
+    def __init__(
+        self,
+        latitude_rad: typing.SupportsFloat | typing.SupportsIndex,
+        longitude_rad: typing.SupportsFloat | typing.SupportsIndex,
+        height_km: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+    ) -> None: ...
+    def __repr__(self) -> str: ...
+    @property
+    def height_km(self) -> float: ...
+    @property
+    def latitude_rad(self) -> float: ...
+    @property
+    def longitude_rad(self) -> float: ...
+
+class Observer:
+    """
+    Ground observer on the WGS-84 ellipsoid.
+    """
+    def __init__(self, site: Geodetic) -> None: ...
+    @property
+    def position_itrf_km(self) -> tuple[float, float, float]: ...
+    @property
+    def site(self) -> Geodetic: ...
+
+class LookAngles:
+    """
+    Geometric look angles (no refraction). Azimuth from north via east.
+    """
+    @property
+    def azimuth_rad(self) -> float: ...
+    @property
+    def elevation_rad(self) -> float: ...
+    @property
+    def enu_km(self) -> tuple[float, float, float]: ...
+    @property
+    def range_km(self) -> float: ...
+    @property
+    def range_rate_km_s(self) -> float: ...
+
 def earth_rotation_rate(
     length_of_day_s: typing.SupportsFloat | typing.SupportsIndex = 0.0,
 ) -> float:
@@ -316,9 +371,25 @@ def earth_rotation_rate(
     Earth's inertial rotation rate including the LOD correction [rad/s].
     """
 
+def geodetic_to_itrf(site: Geodetic) -> tuple[float, float, float]:
+    """
+    WGS-84 geodetic -> ITRF position [km].
+    """
+
 def gmst_iau82(jd_ut1: JulianDate) -> float:
     """
     Greenwich Mean Sidereal Time (IAU-82) in radians, in [0, 2*pi).
+    """
+
+def itrf_to_geodetic(
+    position_itrf_km: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+) -> Geodetic:
+    """
+    ITRF position [km] -> WGS-84 geodetic (exact inverse).
     """
 
 def itrf_to_teme_unix_ns(
@@ -365,6 +436,23 @@ def julian_date_from_unix_ns(unix_ns: typing.SupportsInt | typing.SupportsIndex)
 def julian_date_to_unix_ns(jd: JulianDate) -> int:
     """
     Nanoseconds since the Unix epoch (UTC) for a Julian date.
+    """
+
+def look_angles(
+    observer: Observer,
+    position_itrf_km: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+    velocity_itrf_km_s: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+) -> LookAngles:
+    """
+    Azimuth, elevation, range and range-rate of an ITRF state seen from `observer`.
     """
 
 def parse_tle(line1: str, line2: str, verify_checksum: bool = True) -> MeanElements:

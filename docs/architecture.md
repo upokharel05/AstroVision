@@ -88,6 +88,9 @@ TEME ──ROT3(θ)──► PEF ──Wᵀ(x_p, y_p)──► ITRF/ECEF ──�
   error budget without them is in `docs/math/frames.md` §5; DUT1 dominates (≤ 420 m).
 - **TEME → GCRF** (precession and nutation) is not needed for ground tracks or look angles. It
   is a documented gap, to be filled if inertial-frame products are required.
+- **ITRF → geodetic** (WGS-84, Bowring's iteration, exact) and **ITRF → topocentric**
+  (ENU at the geodetic latitude, giving azimuth, geometric elevation, range and range-rate)
+  are in `geodesy.hpp` and `topocentric.hpp`. See `docs/math/geodesy-topocentric.md`.
 
 ### 3.3 Earth models
 - **WGS-72** constants (μ = 398600.8 km³/s², Rₑ = 6378.135 km, J₂ = 0.001082616) **inside SGP4

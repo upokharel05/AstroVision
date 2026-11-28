@@ -11,10 +11,12 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(astrovision_tests
     test_frames.cpp
+    test_geodesy.cpp
     test_sgp4_physics.cpp
     test_sgp4_verification.cpp
     test_time.cpp
     test_tle.cpp
+    test_topocentric.cpp
     test_vec3.cpp
 )
 # vallado_sgp4 is linked directly so the verification suite can call the reference

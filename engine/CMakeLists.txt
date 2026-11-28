@@ -39,9 +39,11 @@ endif()
 add_library(astrovision_core STATIC
     src/elements.cpp
     src/frames.cpp
+    src/geodesy.cpp
     src/sgp4.cpp
     src/time.cpp
     src/tle.cpp
+    src/topocentric.cpp
 )
 add_library(astrovision::core ALIAS astrovision_core)
 
