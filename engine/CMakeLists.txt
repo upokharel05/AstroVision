@@ -38,6 +38,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(astrovision_core STATIC
     src/elements.cpp
+    src/frames.cpp
     src/sgp4.cpp
     src/time.cpp
     src/tle.cpp

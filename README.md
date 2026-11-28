@@ -21,7 +21,9 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 - **Phase 1 (foundation):** complete.
 - **Phase 2 (orbital engine):** in progress. Vallado's reference SGP4 is integrated and
   passes the official verification suite at the oracles' printed precision
-  (`docs/math/sgp4-verification.md`). TEME → Earth-fixed transforms and OMM parsing are next.
+  (`docs/math/sgp4-verification.md`). TEME → Earth-fixed (ITRF) transforms are validated
+  against the paper's Appendix C and against Skyfield (`docs/math/frames.md`). Geodetic and
+  topocentric coordinates and OMM parsing are next.
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload

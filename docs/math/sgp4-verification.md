@@ -36,8 +36,7 @@ Propagating to `t` minutes after epoch happens in four stages:
    added, Kepler's equation `E − e sin E = M` is solved by Newton iteration, and the
    orientation vectors give **r** and **v** in **TEME** (True Equator, Mean Equinox).
 
-Output frame: **TEME**. To get Earth-fixed coordinates, apply ROT3(θ_GMST) (see
-`architecture.md` §3.2). That transform is the next Phase 2 component.
+Output frame: **TEME**. Earth-fixed coordinates come from `frames.hpp`; see `frames.md`.
 
 ### Error codes (this release)
 | Code | Condition | Meaning |
@@ -167,8 +166,8 @@ would show up as a factor of 57 or 1440. Further checks:
 - a polar orbit shows no nodal regression;
 - positive B\* shrinks the orbit-averaged semi-major axis.
 
-## 5. Not yet covered
-- TEME → PEF/ITRF → geodetic → topocentric transforms (next Phase 2 component), with
-  Skyfield cross-checks.
-- OMM parsing (format-neutral `MeanElements` is ready for it).
-- Python bindings for the propagator, with a cross-check against python-sgp4.
+## 5. Related and remaining work
+- TEME → ITRF: done; see `frames.md`. The end-to-end chain (TLE → SGP4 → ITRF) agrees with
+  Skyfield + python-sgp4 to 0.1 µm.
+- Python bindings for parsing, propagation and frames: done.
+- Still to do: ITRF → geodetic and topocentric transforms, and OMM parsing.

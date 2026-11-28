@@ -69,27 +69,23 @@ Rules for the C++/Python boundary:
   `EarthOrientation` input.
 
 ### 3.2 Reference frames
-SGP4 outputs its state in **TEME** (True Equator, Mean Equinox). That is a quasi-inertial frame
-defined by how the theory was built, not an IAU standard frame. The chain is:
+SGP4 outputs its state in **TEME** (True Equator, Mean Equinox). That is a quasi-inertial
+frame defined by how the theory was built, not an IAU standard frame. The chain is
+implemented in `frames.hpp` and is documented with its validation in `docs/math/frames.md`:
 
 ```
-TEME ──ROT3(θ_GMST)──► PEF ──W(xp, yp)──► ITRF/ECEF ──► WGS-84 geodetic (φ, λ, h)
+TEME ──ROT3(θ)──► PEF ──Wᵀ(x_p, y_p)──► ITRF/ECEF ──► WGS-84 geodetic (φ, λ, h)
                                               └──► topocentric SEZ/ENU ──► az, el, range, range-rate
 ```
 
-- **GMST, IAU-1982** (Vallado, *Fundamentals of Astrodynamics and Applications*, eq. 3-45):
-  `θ_GMST[s] = 67310.54841 + (876600·3600 + 8640184.812866)·T + 0.093104·T² − 6.2e-6·T³`,
-  where T is the number of Julian centuries of UT1 since J2000.0. The result is reduced
-  modulo 86400 s and converted to radians. Vallado's analysis recommends this
-  approximation for TEME → PEF, which is why we use it rather than the more modern
-  Earth Rotation Angle.
-- **Rotation convention:** `ROTn` are *passive* (frame) rotations, as in Vallado:
-  `ROT3(θ) = [[cos θ, sin θ, 0], [−sin θ, cos θ, 0], [0, 0, 1]]`. So `r_PEF = ROT3(θ_GMST)·r_TEME`
-  (see `engine/include/astrovision/vec3.hpp` and its tests).
-- **Velocity transform:** the velocity in PEF must subtract the rotation of the frame:
-  `v_PEF = R·v_TEME − ω⊕ × r_PEF`, with ω⊕ = 7.292115146706979 × 10⁻⁵ rad/s.
-- **Polar motion** W is identity for now. With |xp|, |yp| ≲ 0.5″ the error is
-  ≲ **15 m** at the Earth's surface.
+- **θ** = GMST (IAU-1982) on UT1, plus by default the kinematic equation-of-equinoxes
+  terms. That follows AIAA 2006-6753 Rev 3, eq. C-1. `TemeEquinox::gmst82` selects the
+  Rev 2 / python-sgp4 / Skyfield convention; the two differ by ≤ 0.0027″.
+- `ROTn` are **passive** rotations: `r_PEF = ROT3(θ)·r_TEME`.
+- **Velocity:** `v_PEF = ROT3(θ)·v_TEME − ω⊕ × r_PEF`, with the inertial rate
+  ω⊕ = 7.29211514670698×10⁻⁵·(1 − LOD/86400) rad/s.
+- **Earth orientation (DUT1, x_p, y_p, LOD)** are explicit inputs, defaulting to zero. The
+  error budget without them is in `docs/math/frames.md` §5; DUT1 dominates (≤ 420 m).
 - **TEME → GCRF** (precession and nutation) is not needed for ground tracks or look angles. It
   is a documented gap, to be filled if inertial-frame products are required.
 

@@ -10,6 +10,7 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 add_executable(astrovision_tests
+    test_frames.cpp
     test_sgp4_physics.cpp
     test_sgp4_verification.cpp
     test_time.cpp

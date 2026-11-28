@@ -8,19 +8,40 @@ import typing
 
 __all__: list[str] = [
     "AstroVisionError",
+    "EarthOrientation",
     "InvalidArgumentError",
+    "InvalidElementsError",
     "JulianDate",
+    "MeanElements",
+    "ParseError",
+    "Sgp4Gravity",
+    "Sgp4Mode",
+    "Sgp4Propagator",
+    "Sgp4Sample",
+    "Sgp4Status",
+    "TemeEquinox",
+    "earth_rotation_rate",
     "gmst_iau82",
+    "itrf_to_teme_unix_ns",
     "julian_centuries_since_j2000",
     "julian_date_from_calendar",
     "julian_date_from_unix_ns",
     "julian_date_to_unix_ns",
+    "parse_tle",
+    "teme_to_itrf_unix_ns",
+    "teme_to_pef_angle",
 ]
 
 class AstroVisionError(RuntimeError):
     pass
 
 class InvalidArgumentError(AstroVisionError, ValueError):
+    pass
+
+class ParseError(AstroVisionError, ValueError):
+    pass
+
+class InvalidElementsError(AstroVisionError, ValueError):
     pass
 
 class JulianDate:
@@ -49,9 +70,274 @@ class JulianDate:
     @property
     def whole(self) -> float: ...
 
+class MeanElements:
+    """
+    GP mean elements (SGP4/WGS-72), in published units.
+    """
+    @property
+    def arg_perigee_deg(self) -> float: ...
+    @property
+    def bstar(self) -> float: ...
+    @property
+    def catalog_number(self) -> int: ...
+    @property
+    def classification(self) -> str: ...
+    @property
+    def eccentricity(self) -> float: ...
+    @property
+    def element_set_number(self) -> int: ...
+    @property
+    def ephemeris_type(self) -> int: ...
+    @property
+    def epoch(self) -> JulianDate:
+        """
+        Element epoch (UTC).
+        """
+    @property
+    def inclination_deg(self) -> float: ...
+    @property
+    def international_designator(self) -> str: ...
+    @property
+    def mean_anomaly_deg(self) -> float: ...
+    @property
+    def mean_motion_ddot(self) -> float: ...
+    @property
+    def mean_motion_dot(self) -> float: ...
+    @property
+    def mean_motion_rev_per_day(self) -> float: ...
+    @property
+    def raan_deg(self) -> float: ...
+    @property
+    def revolution_number(self) -> int: ...
+
+class Sgp4Gravity:
+    """
+    Members:
+
+      WGS72
+
+      WGS72_OLD
+
+      WGS84
+    """
+
+    WGS72: typing.ClassVar[Sgp4Gravity]
+    WGS72_OLD: typing.ClassVar[Sgp4Gravity]
+    WGS84: typing.ClassVar[Sgp4Gravity]
+    __members__: typing.ClassVar[dict[str, Sgp4Gravity]]
+    @typing.overload
+    def __eq__(self, other: Sgp4Gravity) -> bool: ...
+    @typing.overload
+    def __eq__(self, other: typing.Any) -> bool: ...
+    def __getstate__(self) -> int: ...
+    def __hash__(self) -> int: ...
+    def __index__(self) -> int: ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __int__(self) -> int: ...
+    @typing.overload
+    def __ne__(self, other: Sgp4Gravity) -> bool: ...
+    @typing.overload
+    def __ne__(self, other: typing.Any) -> bool: ...
+    def __repr__(self) -> str: ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __str__(self) -> str: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+
+class Sgp4Mode:
+    """
+    Members:
+
+      AFSPC
+
+      IMPROVED
+    """
+
+    AFSPC: typing.ClassVar[Sgp4Mode]
+    IMPROVED: typing.ClassVar[Sgp4Mode]
+    __members__: typing.ClassVar[dict[str, Sgp4Mode]]
+    @typing.overload
+    def __eq__(self, other: Sgp4Mode) -> bool: ...
+    @typing.overload
+    def __eq__(self, other: typing.Any) -> bool: ...
+    def __getstate__(self) -> int: ...
+    def __hash__(self) -> int: ...
+    def __index__(self) -> int: ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __int__(self) -> int: ...
+    @typing.overload
+    def __ne__(self, other: Sgp4Mode) -> bool: ...
+    @typing.overload
+    def __ne__(self, other: typing.Any) -> bool: ...
+    def __repr__(self) -> str: ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __str__(self) -> str: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+
+class Sgp4Status:
+    """
+    Members:
+
+      OK
+
+      MEAN_ECCENTRICITY_OUT_OF_RANGE
+
+      MEAN_MOTION_NON_POSITIVE
+
+      PERTURBED_ECCENTRICITY_OUT_OF_RANGE
+
+      SEMI_LATUS_RECTUM_NEGATIVE
+
+      DECAYED
+    """
+
+    DECAYED: typing.ClassVar[Sgp4Status]
+    MEAN_ECCENTRICITY_OUT_OF_RANGE: typing.ClassVar[Sgp4Status]
+    MEAN_MOTION_NON_POSITIVE: typing.ClassVar[Sgp4Status]
+    OK: typing.ClassVar[Sgp4Status]
+    PERTURBED_ECCENTRICITY_OUT_OF_RANGE: typing.ClassVar[Sgp4Status]
+    SEMI_LATUS_RECTUM_NEGATIVE: typing.ClassVar[Sgp4Status]
+    __members__: typing.ClassVar[dict[str, Sgp4Status]]
+    @typing.overload
+    def __eq__(self, other: Sgp4Status) -> bool: ...
+    @typing.overload
+    def __eq__(self, other: typing.Any) -> bool: ...
+    def __getstate__(self) -> int: ...
+    def __hash__(self) -> int: ...
+    def __index__(self) -> int: ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __int__(self) -> int: ...
+    @typing.overload
+    def __ne__(self, other: Sgp4Status) -> bool: ...
+    @typing.overload
+    def __ne__(self, other: typing.Any) -> bool: ...
+    def __repr__(self) -> str: ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __str__(self) -> str: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+
+class Sgp4Sample:
+    """
+    One SGP4 result. TEME position/velocity are NaN unless ok.
+    """
+    @property
+    def ok(self) -> bool: ...
+    @property
+    def position_teme_km(self) -> tuple[float, float, float]: ...
+    @property
+    def status(self) -> Sgp4Status: ...
+    @property
+    def velocity_teme_km_s(self) -> tuple[float, float, float]: ...
+
+class Sgp4Propagator:
+    """
+    SGP4 propagator for one element set (immutable, thread-safe).
+    """
+    def __init__(
+        self, elements: MeanElements, gravity: Sgp4Gravity = ..., mode: Sgp4Mode = ...
+    ) -> None: ...
+    def minutes_since_epoch_unix_ns(
+        self, unix_ns: typing.SupportsInt | typing.SupportsIndex
+    ) -> float: ...
+    def propagate_minutes(
+        self, minutes_since_epoch: typing.SupportsFloat | typing.SupportsIndex
+    ) -> Sgp4Sample: ...
+    def propagate_unix_ns(
+        self, unix_ns: typing.SupportsInt | typing.SupportsIndex
+    ) -> Sgp4Sample: ...
+    @property
+    def elements(self) -> MeanElements: ...
+
+class TemeEquinox:
+    """
+    Members:
+
+      GMST82_KINEMATIC
+
+      GMST82
+    """
+
+    GMST82: typing.ClassVar[TemeEquinox]
+    GMST82_KINEMATIC: typing.ClassVar[TemeEquinox]
+    __members__: typing.ClassVar[dict[str, TemeEquinox]]
+    @typing.overload
+    def __eq__(self, other: TemeEquinox) -> bool: ...
+    @typing.overload
+    def __eq__(self, other: typing.Any) -> bool: ...
+    def __getstate__(self) -> int: ...
+    def __hash__(self) -> int: ...
+    def __index__(self) -> int: ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __int__(self) -> int: ...
+    @typing.overload
+    def __ne__(self, other: TemeEquinox) -> bool: ...
+    @typing.overload
+    def __ne__(self, other: typing.Any) -> bool: ...
+    def __repr__(self) -> str: ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    def __str__(self) -> str: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+
+class EarthOrientation:
+    """
+    IERS Earth orientation parameters (SI units: s, rad).
+    """
+    def __init__(
+        self,
+        ut1_minus_utc_s: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+        polar_motion_x_rad: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+        polar_motion_y_rad: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+        length_of_day_s: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+    ) -> None: ...
+    @property
+    def length_of_day_s(self) -> float: ...
+    @property
+    def polar_motion_x_rad(self) -> float: ...
+    @property
+    def polar_motion_y_rad(self) -> float: ...
+    @property
+    def ut1_minus_utc_s(self) -> float: ...
+
+def earth_rotation_rate(
+    length_of_day_s: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+) -> float:
+    """
+    Earth's inertial rotation rate including the LOD correction [rad/s].
+    """
+
 def gmst_iau82(jd_ut1: JulianDate) -> float:
     """
     Greenwich Mean Sidereal Time (IAU-82) in radians, in [0, 2*pi).
+    """
+
+def itrf_to_teme_unix_ns(
+    position_itrf_km: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+    velocity_itrf_km_s: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+    unix_ns: typing.SupportsInt | typing.SupportsIndex,
+    eop: EarthOrientation = ...,
+    equinox: TemeEquinox = ...,
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """
+    ITRF -> TEME. Returns (position_teme_km, velocity_teme_km_s).
     """
 
 def julian_centuries_since_j2000(jd: JulianDate) -> float:
@@ -79,6 +365,35 @@ def julian_date_from_unix_ns(unix_ns: typing.SupportsInt | typing.SupportsIndex)
 def julian_date_to_unix_ns(jd: JulianDate) -> int:
     """
     Nanoseconds since the Unix epoch (UTC) for a Julian date.
+    """
+
+def parse_tle(line1: str, line2: str, verify_checksum: bool = True) -> MeanElements:
+    """
+    Parses a two-line element set. Raises ParseError or InvalidElementsError.
+    """
+
+def teme_to_itrf_unix_ns(
+    position_teme_km: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+    velocity_teme_km_s: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+    unix_ns: typing.SupportsInt | typing.SupportsIndex,
+    eop: EarthOrientation = ...,
+    equinox: TemeEquinox = ...,
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """
+    TEME -> ITRF. Returns (position_itrf_km, velocity_itrf_km_s).
+    """
+
+def teme_to_pef_angle(jd_ut1: JulianDate, equinox: TemeEquinox = ...) -> float:
+    """
+    Angle theta of ROT3(theta) taking TEME to PEF [rad].
     """
 
 __version__: str = "0.1.0"
