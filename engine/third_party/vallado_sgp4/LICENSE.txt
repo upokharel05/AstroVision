@@ -1,0 +1,27 @@
+Vallado SGP4 reference implementation: usage terms
+===================================================
+
+The files SGP4.cpp and SGP4.h in this directory are unmodified copies of the C++ SGP4 code
+distributed with:
+
+    Vallado, David A., Paul Crawford, Richard Hujsak, and T.S. Kelso,
+    "Revisiting Spacetrack Report #3," AIAA 2006-6753, presented at the AIAA/AAS
+    Astrodynamics Specialist Conference, Keystone, CO, 2006 August 21-24.
+
+    Main page: https://celestrak.org/publications/AIAA/2006-6753/
+
+The distributor states the following terms in the paper's FAQ
+(https://celestrak.org/publications/AIAA/2006-6753/faq.php, retrieved 2026-11-28), quoted
+verbatim:
+
+    "Are there any Licenses required to use the SGP4 code?
+     There is no license associated with the code and you may use it for any
+     purpose—personal or commercial—as you wish. We ask only that you include
+     citations in your documentation and source code to show the source of the code
+     and provide links to the main page, to facilitate communications regarding any
+     questions on the theory or source code."
+
+AstroVision honours this request by citing the paper and linking the main page in this
+file, in PROVENANCE.md, in the engine source code that wraps SGP4
+(engine/src/sgp4.cpp, engine/include/astrovision/sgp4.hpp), and in the project
+documentation (docs/architecture.md, docs/adr/0001-vendor-vallado-sgp4.md).

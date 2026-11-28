@@ -31,7 +31,10 @@ frontend/dist/
 *.tsbuildinfo
 
 # --- Runtime data (fetched orbital elements, local DB) ---
-data/
+# Anchored to the repository and backend roots: test fixtures under engine/tests/data/ are
+# committed reference data and must not be ignored.
+/data/
+/backend/data/
 *.sqlite3
 *.db
 

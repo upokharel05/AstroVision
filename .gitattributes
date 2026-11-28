@@ -4,8 +4,10 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
-# Reference test vectors must never be altered by line-ending conversion.
+# Reference test vectors and vendored third-party sources must stay byte-identical to their
+# upstream distribution (their SHA-256 checksums are recorded in PROVENANCE.md).
 engine/tests/data/** -text
+engine/third_party/vallado_sgp4/SGP4.* -text
 
 *.png binary
 *.jpg binary
