@@ -1,0 +1,134 @@
+# AstroVision Architecture
+
+AstroVision is a tool for tracking satellites and analysing their orbits. It computes satellite
+states from **publicly available General Perturbations (GP) orbital elements** using SGP4.
+None of it is spacecraft telemetry, and the system never presents it as telemetry.
+
+## 1. Components
+
+```
+ ┌────────────────────┐   HTTP/JSON   ┌───────────────────────────────┐
+ │ frontend (React/TS │ ────────────► │ backend (Python / FastAPI)     │
+ │ Vite, CesiumJS)    │ ◄──────────── │  api/ services/ ingestion/     │
+ └────────────────────┘               │  storage/ (SQLAlchemy+SQLite)  │
+                                      │            │ import           │
+                                      │            ▼                  │
+                                      │  astrovision_engine (pybind11)│
+                                      └────────────┬──────────────────┘
+                                                   │ links (static)
+                                      ┌────────────▼──────────────────┐
+                                      │ astrovision_core (C++20)       │
+                                      │ time · elements · sgp4 · frames│
+                                      │ geodesy · topocentric · passes │
+                                      └───────────────────────────────┘
+        CelesTrak GP API (OMM JSON) ──► backend/ingestion (only network I/O in the system)
+```
+
+| Component | Responsibility | Must not |
+|---|---|---|
+| `engine/` (`astrovision_core`) | Validating element values, SGP4 propagation, frame transforms, geodesy, look angles, pass search | Do I/O, use the network, keep global mutable state, or log |
+| `engine/bindings` (`astrovision_engine._core`) | Convert types between C++ and numpy/Python, map exceptions, release the GIL | Contain orbital math |
+| `backend/` | Ingestion, provenance, storage, data freshness, REST API, structured logging | Re-implement orbital math in Python |
+| `frontend/` | Operations console: globe, panels, observer analysis | Propagate orbits itself or show any position it didn't get from the API |
+
+## 2. How the C++ engine and Python talk to each other
+
+The engine is a static library. A pybind11 extension module links it. `scikit-build-core`
+builds and packages that module as the `astrovision-engine` Python distribution, and the backend
+depends on it through a uv path source. `uv sync` in `backend/` runs CMake and installs the module
+in editable mode.
+
+Rules for the C++/Python boundary:
+
+- **Batch first.** Each call crosses the boundary once per *batch*, not once per sample. For
+  example, `propagate(elements, times: ndarray[float64]) -> ndarray[N, 6]`. A single crossing
+  costs about a microsecond, which is small next to a batch.
+- **The GIL is released** during long computations, so FastAPI's threadpool can run
+  propagations in parallel.
+- **Errors:** an invalid input (for example a bad TLE checksum) raises a typed exception
+  (`ParseError` → `astrovision_engine.ParseError`). A *physical* SGP4 failure on a sample
+  (the satellite has decayed, or eccentricity has left [0, 1)) is returned as a per-sample
+  status code, because it is a valid answer for that time, not a programming error.
+- **Types:** the engine works internally in SI-adjacent units (km, km/s, radians, two-part
+  Julian dates). The Python layer converts to API units (degrees, ISO-8601 UTC) at the HTTP edge,
+  and only there.
+
+## 3. Aerospace conventions
+
+### 3.1 Time
+- **External:** UTC, ISO-8601, as `datetime` with tzinfo in Python and `std::chrono::sys_time`
+  in C++.
+- **Internal:** a two-part Julian date `(jd, fraction)`. A single `double` holding a JD near
+  2.46 × 10⁶ has a spacing of 2⁻³¹ day ≈ **40 µs**, and precision is lost again whenever values
+  are subtracted. Keeping the day and the fraction apart preserves sub-microsecond resolution.
+  This is the same split Vallado's SGP4 uses (`jdsatepoch`, `jdsatepochF`).
+- **UT1 ≈ UTC**, initially. Earth's rotation angle should be evaluated with UT1, and
+  |UT1 − UTC| < 0.9 s. The Earth's surface moves at about 465 m/s at the equator, so this
+  approximation puts at most about **420 m** of east-west error on sub-satellite points. A
+  later improvement is to add IERS Earth-orientation data (DUT1, xp, yp) through an
+  `EarthOrientation` input.
+
+### 3.2 Reference frames
+SGP4 outputs its state in **TEME** (True Equator, Mean Equinox). That is a quasi-inertial frame
+defined by how the theory was built, not an IAU standard frame. The chain is:
+
+```
+TEME ──R3(−θ_GMST)──► PEF ──W(xp, yp)──► ITRF/ECEF ──► WGS-84 geodetic (φ, λ, h)
+                                              └──► topocentric SEZ/ENU ──► az, el, range, range-rate
+```
+
+- **GMST, IAU-1982** (Vallado, *Fundamentals of Astrodynamics and Applications*, eq. 3-45):
+  `θ_GMST[s] = 67310.54841 + (876600·3600 + 8640184.812866)·T + 0.093104·T² − 6.2e-6·T³`,
+  where T is the number of Julian centuries of UT1 since J2000.0. The result is reduced
+  modulo 86400 s and converted to radians. Vallado's analysis recommends this
+  approximation for TEME → PEF, which is why we use it rather than the more modern
+  Earth Rotation Angle.
+- **Velocity transform:** the velocity in PEF must subtract the rotation of the frame:
+  `v_PEF = R·v_TEME − ω⊕ × r_PEF`, with ω⊕ = 7.292115146706979 × 10⁻⁵ rad/s.
+- **Polar motion** W is identity for now. With |xp|, |yp| ≲ 0.5″ the error is
+  ≲ **15 m** at the Earth's surface.
+- **TEME → GCRF** (precession and nutation) is not needed for ground tracks or look angles. It
+  is a documented gap, to be filled if inertial-frame products are required.
+
+### 3.3 Earth models
+- **WGS-72** constants (μ = 398600.8 km³/s², Rₑ = 6378.135 km, J₂ = 0.001082616) **inside SGP4
+  only**. GP elements are fitted with WGS-72, so propagating them with other constants
+  introduces errors that no warning will flag.
+- **WGS-84** (a = 6378.137 km, f = 1/298.257223563) for all geodetic conversions.
+
+### 3.4 Element validity and freshness
+SGP4 accuracy degrades as you propagate further from the element epoch. For LEO the error is
+typically about 1 km at epoch and grows by roughly 1–3 km per day. Every API result carries
+the element epoch and its age. Initial freshness bands for LEO: **current** ≤ 3 d,
+**aging** ≤ 14 d, **stale** > 14 d. Stale elements are shown with a clear marker or refused,
+never presented as current. The thresholds will be tuned per orbit regime once real data is
+in the system.
+
+### 3.5 Labelling
+Every position is labelled: *"Calculated from public GP elements (epoch …), not spacecraft
+telemetry."*
+
+## 4. Data ingestion
+- **Primary source:** the CelesTrak GP API, in **OMM JSON** format
+  (`https://celestrak.org/NORAD/elements/gp.php?GROUP=<group>&FORMAT=json`). OMM is the
+  primary format because catalogue numbers above 99999 cannot be written in a standard
+  TLE. TLE input is still supported.
+- **Etiquette:** CelesTrak updates GP data about every 2 hours. We do not fetch a group more
+  often than that, and we cache responses. CelesTrak blocks clients that request too often.
+- **Extensibility:** an `ElementProvider` protocol lets other sources (for example
+  Space-Track, which needs an account) plug in. Each stored element set records its provider,
+  fetch time, epoch and content hash.
+- **Bad data:** malformed records are rejected and logged with the reason. They are never
+  silently repaired.
+
+## 5. Toolchain
+| Concern | Tool |
+|---|---|
+| C++ build | CMake ≥ 3.28 + Ninja, presets `msvc-*` (Windows) and `gcc-*` (Linux/Docker/CI) |
+| C++ deps | GoogleTest and pybind11 via FetchContent (pinned); Vallado SGP4 vendored |
+| Python | uv, scikit-build-core, FastAPI, pydantic v2, SQLAlchemy 2, structlog, pytest, ruff, mypy |
+| Validation oracles (tests only) | `sgp4` (Rhodes' port of Vallado), `skyfield` |
+| Frontend | Vite, React, TypeScript, ESLint, Vitest; CesiumJS with offline NaturalEarthII imagery |
+| CI | GitHub Actions: Windows/MSVC and Ubuntu/gcc |
+
+See `docs/adr/` for the reasoning behind each major decision.

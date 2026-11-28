@@ -1,0 +1,49 @@
+# --- C++ / CMake ---
+build/
+out/
+CMakeUserPresets.json
+compile_commands.json
+*.obj
+*.o
+*.lib
+*.a
+*.pdb
+*.ilk
+*.exp
+
+# --- Python ---
+.venv/
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+
+# --- Frontend ---
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# --- Runtime data (fetched orbital elements, local DB) ---
+data/
+*.sqlite3
+*.db
+
+# --- Environment / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Editors / OS ---
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
