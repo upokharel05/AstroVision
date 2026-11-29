@@ -76,12 +76,12 @@ the class.
 |---|---|
 | `GET /health` | service and engine versions, plus the engine self-check |
 | `GET /catalog/status` | number of satellites, freshness distribution, last fetch per group |
-| `GET /satellites?q=&limit=&offset=` | search by name (case-insensitive substring), NORAD ID or designator prefix |
+| `GET /satellites?q=&limit=&offset=&sort=` | search by name (case-insensitive substring), NORAD ID or designator prefix; `sort=norad_id`, `recently_fetched` or `epoch_desc` |
 | `GET /satellites/{id}` | mean elements, SGP4 mean-orbit summary, provenance, raw OMM record |
 | `GET /satellites/{id}/state?time=` | TEME and ITRF state, geodetic sub-satellite point |
 | `GET /satellites/{id}/ground-track?start=&end=&step_s=` | sub-satellite track (default: one orbital period from now; at most 7 days and 10 000 points) |
 | `GET /satellites/{id}/look-angles?lat=&lon=&height_m=&time=` | azimuth, geometric elevation, range, range-rate |
-| `GET /positions?time=&limit=` | every current satellite's position, for the globe |
+| `GET /positions?time=&limit=` | every current satellite's position, **columnar** (parallel arrays) for the globe, plus the objects SGP4 could not place |
 
 Conventions:
 - **Times** are ISO 8601 *with a timezone*. A naive time gets a 422, never a guess. The
@@ -93,7 +93,8 @@ Conventions:
   telemetry.
 - **SGP4 failures** (e.g. `DECAYED`) return 200 with `sgp4_status` and null positions: it's
   a valid physical answer, not a server error. Ground tracks stop at the first failure and
-  report it.
+  report it. All endpoints use **checked** propagation, so a failure is permanent and a
+  decayed object never reappears with a spurious position (see sgp4-verification.md).
 - Unknown satellites return 404; invalid parameters return 422 with the reason.
 
 ## 6. Verification
@@ -111,14 +112,26 @@ Conventions:
   An immediate rerun from a separate process was refused by the persisted rate limit. The
   server on that data returned the ISS at 421.5 km and −13.4° latitude, labelled current.
 
-## 7. Known limitations
+## 7. Performance (live catalogue, 2026-11-29)
+
+CelesTrak `active` group: **16 929 records, all accepted** (17 056 objects including
+`visual`). Measured with `curl` against the local server:
+
+| Operation | Before | After | How |
+|---|---|---|---|
+| `GET /positions` (17 055 objects) | 7.5 s | **0.12–0.22 s** (3.4 s for the first call after start-up) | engine `PropagatorBatch`: one C++ call, frame transform computed once per instant, NumPy out (the engine part takes 29 ms); cached catalogue snapshot validated by a version query; serialised once, with no FastAPI re-validation |
+| `GET /catalog/status` | 2.6 s | snapshot-based | same snapshot plus vectorised freshness |
+| Ingest 16 915 records | 102 s | **16 s** | bulk prefetch of satellites and content hashes, a single flush |
+
+The engine's batch results are bit-identical to the per-satellite path
+(`test_positions_equal_the_state_endpoint_exactly`).
+
+## 8. Known limitations
 
 - **No IERS Earth orientation yet** (UT1 = UTC, no polar motion): up to about 420 m
   east-west. Every response says so.
-- **`/positions` scales linearly in Python**: ~70 ms for 156 objects, so roughly 4–5 s for
-  the full ~10 000-object catalogue. A vectorised engine call (one C++ crossing per batch)
-  is needed before the globe shows the full catalogue.
+- **Ingestion** still builds ORM objects per record (~1 ms each). That's fine every 2 h; a
+  Core bulk insert would be faster if it's ever needed.
 - **Single-process scheduler.** Running several API workers with
-  `ASTROVISION_SCHEDULER_ENABLED=true` would make them race for the same fetch. The fetch log
-  still prevents duplicate requests after the first one completes, but a dedicated ingestion
-  process is the intended deployment (Phase 6).
+  `ASTROVISION_SCHEDULER_ENABLED=true` would make them race for the same fetch. A dedicated
+  ingestion process is the intended deployment (Phase 6).

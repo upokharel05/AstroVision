@@ -12,6 +12,7 @@ dependencies = [
     "structlog>=24.4",
     "sqlalchemy>=2.0",
     "httpx2>=2.16",
+    "numpy>=2",
 ]
 
 [project.scripts]

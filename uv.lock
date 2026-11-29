@@ -126,6 +126,7 @@ dependencies = [
     { name = "astrovision-engine" },
     { name = "fastapi" },
     { name = "httpx2" },
+    { name = "numpy" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "sqlalchemy" },
@@ -138,6 +139,7 @@ requires-dist = [
     { name = "astrovision-engine", editable = "engine" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx2", specifier = ">=2.16" },
+    { name = "numpy", specifier = ">=2" },
     { name = "pydantic", specifier = ">=2.9" },
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "sqlalchemy", specifier = ">=2.0" },
@@ -149,6 +151,12 @@ requires-dist = [
 name = "astrovision-engine"
 version = "0.1.0"
 source = { editable = "engine" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=2" }]
 
 [[package]]
 name = "certifi"

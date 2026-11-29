@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import numpy as np
 import pytest
-from astrovision_api.domain.freshness import classify
+from astrovision_api.domain.freshness import classify, classify_many
 
 EPOCH = datetime(2026, 11, 28, tzinfo=UTC)
 
@@ -27,6 +28,20 @@ def test_thresholds(days: float, deep_space: bool, expected: str) -> None:
     age = classify(EPOCH, EPOCH + timedelta(days=days), deep_space)
     assert age.freshness == expected
     assert age.age_days == pytest.approx(days)
+
+
+def test_classify_many_equals_classify() -> None:
+    """The vectorised version shares the thresholds and must agree case by case."""
+    offsets = [0.0, 2.999, 3.0, 3.001, 7.0, 7.001, 13.9, 14.0, 14.001, 29.9, 30.0, 31.0, -3.5, -20]
+    epochs = [EPOCH - timedelta(days=d) for d in offsets for _ in (0, 1)]
+    deep = [flag for _ in offsets for flag in (False, True)]
+    epoch_ns = np.array(
+        [int((e - datetime(1970, 1, 1, tzinfo=UTC)).total_seconds()) * 10**9 for e in epochs],
+        dtype=np.int64,
+    )
+    got = classify_many(epoch_ns, np.array(deep), EPOCH)
+    expected = [classify(e, EPOCH, d).freshness for e, d in zip(epochs, deep, strict=True)]
+    assert got == expected
 
 
 def test_naive_datetimes_rejected() -> None:

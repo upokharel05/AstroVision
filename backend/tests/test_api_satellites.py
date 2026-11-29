@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import astrovision_engine as av
 import pytest
+from astrovision_api.ingestion.omm_json import decode_omm_json
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from .conftest import FIXED_NOW
+from .conftest import FIXED_NOW, FIXTURE_JSON, FakeClock, FixtureProvider, ingest
 
 API = "/api/v1"
 ISS = 25544
@@ -237,12 +240,66 @@ def test_look_angle_inputs_validated(loaded_client: TestClient, params: dict[str
 
 def test_positions_for_the_whole_catalogue(loaded_client: TestClient) -> None:
     body = get(loaded_client, "/positions", time="2026-11-28T12:00:00Z")
-    assert body["count"] + len(body["failed"]) == 18
+    assert body["count"] == 18
     assert body["failed"] == []
-    iss = next(p for p in body["items"] if p["norad_id"] == ISS)
-    state = get(loaded_client, f"/satellites/{ISS}/state", time="2026-11-28T12:00:00Z")
-    assert iss["latitude_deg"] == state["geodetic"]["latitude_deg"]
+    columns = (
+        "norad_id",
+        "name",
+        "latitude_deg",
+        "longitude_deg",
+        "height_km",
+        "x_itrf_km",
+        "y_itrf_km",
+        "z_itrf_km",
+        "freshness",
+    )
+    assert all(len(body[c]) == 18 for c in columns)
+    assert set(body["freshness"]) == {"current"}
     assert body["computed"]["calculated"] is True
+
+
+def test_positions_equal_the_state_endpoint_exactly(loaded_client: TestClient) -> None:
+    """The batch path (one engine call) and the per-satellite path agree bit for bit."""
+    t = "2026-11-28T12:34:56Z"
+    body = get(loaded_client, "/positions", time=t)
+    for i, norad in enumerate(body["norad_id"]):
+        state = get(loaded_client, f"/satellites/{norad}/state", time=t)
+        assert body["latitude_deg"][i] == state["geodetic"]["latitude_deg"]
+        assert body["longitude_deg"][i] == state["geodetic"]["longitude_deg"]
+        assert body["height_km"][i] == state["geodetic"]["height_km"]
+        assert body["x_itrf_km"][i] == state["itrf"]["position_km"]["x"]
+        assert body["z_itrf_km"][i] == state["itrf"]["position_km"]["z"]
+
+
+def test_positions_batch_is_rebuilt_after_new_ingestion(
+    app: FastAPI, loaded_client: TestClient, clock: FakeClock, provider: FixtureProvider
+) -> None:
+    before = get(loaded_client, "/positions", time="2026-11-28T12:00:00Z")
+    records = decode_omm_json(FIXTURE_JSON.read_bytes())
+    iss = next(r for r in records if r["NORAD_CAT_ID"] == "25544")
+    provider.content = json.dumps(
+        [{**iss, "EPOCH": "2026-11-28T10:00:00.000000", "MEAN_ANOMALY": "100.0"}]
+    ).encode()
+    clock.advance(hours=2)
+    assert ingest(app).new == 1
+    after = get(loaded_client, "/positions", time="2026-11-28T12:00:00Z")
+    i = after["norad_id"].index(ISS)
+    assert after["latitude_deg"][i] != before["latitude_deg"][before["norad_id"].index(ISS)]
+
+
+def test_recently_fetched_sort(
+    app: FastAPI, loaded_client: TestClient, clock: FakeClock, provider: FixtureProvider
+) -> None:
+    records = decode_omm_json(FIXTURE_JSON.read_bytes())
+    css = next(r for r in records if r["NORAD_CAT_ID"] == "48274")
+    provider.content = json.dumps([{**css, "EPOCH": "2026-11-28T09:00:00.000000"}]).encode()
+    clock.advance(hours=2)
+    ingest(app)
+    first = get(loaded_client, "/satellites", sort="recently_fetched", limit=1)["items"][0]
+    assert first["norad_id"] == 48274
+    newest = get(loaded_client, "/satellites", sort="epoch_desc", limit=1)["items"][0]
+    assert newest["norad_id"] == 48274  # its new epoch (09:00) is the latest in the catalogue
+    assert loaded_client.get(f"{API}/satellites", params={"sort": "bogus"}).status_code == 422
 
 
 def test_catalog_status(loaded_client: TestClient) -> None:

@@ -48,8 +48,8 @@ def _status(settings: Settings) -> int:
     engine = make_engine(settings.database_url)
     init_db(engine)
     with make_session_factory(engine)() as session:
-        entries = repo.all_current_entries(session, limit=1_000_000)
-        print(f"satellites with elements: {len(entries)}")
+        rows = repo.current_catalog_rows(session)
+        print(f"satellites with elements: {len(rows)}")
         for f in repo.latest_fetches(session):
             print(
                 f"{f.provider}/{f.source_group}: {f.outcome} at {f.started_at.isoformat()} "

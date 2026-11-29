@@ -8,10 +8,11 @@ from datetime import datetime, timedelta
 from typing import Annotated, cast
 
 import astrovision_engine as engine
-from fastapi import APIRouter, HTTPException, Path, Query, status
+import numpy as np
+from fastapi import APIRouter, HTTPException, Path, Query, Response, status
 from pydantic import AwareDatetime
 
-from ..domain.freshness import Freshness, classify
+from ..domain.freshness import Freshness, classify, classify_many
 from ..services import propagation as calc
 from ..storage import repository as repo
 from ..storage.models import ElementSet
@@ -27,7 +28,6 @@ from .schemas import (
     MeanElementsOut,
     MeanOrbitOut,
     ObserverOut,
-    PositionOut,
     PositionsOut,
     Provenance,
     SatelliteDetail,
@@ -103,9 +103,10 @@ def list_satellites(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    sort: Annotated[repo.CatalogSort, Query(description="Result order")] = "norad_id",
 ) -> SatelliteList:
     now = clock()
-    total, entries = repo.search_catalog(session, q, limit, offset)
+    total, entries = repo.search_catalog(session, q, limit, offset, sort)
     return SatelliteList(
         total=total, limit=limit, offset=offset, items=[_summary(e, now) for e in entries]
     )
@@ -268,51 +269,67 @@ def get_look_angles(
     )
 
 
-@router.get("/positions", response_model=PositionsOut)
+@router.get(
+    "/positions",
+    response_model=PositionsOut,
+    # Built and validated once here, then serialised directly. Letting FastAPI re-validate
+    # the returned model against response_model doubled the cost for ~17 000 objects.
+    response_class=Response,
+    responses={200: {"content": {"application/json": {}}, "model": PositionsOut}},
+)
 def get_positions(
     session: SessionDep,
     clock: ClockDep,
     cache: CacheDep,
     time: OptionalTime = None,
-    limit: Annotated[int, Query(ge=1, le=50_000)] = 20_000,
-) -> PositionsOut:
-    """Current positions of every catalogued satellite (for the globe view)."""
+    limit: Annotated[int, Query(ge=1, le=50_000)] = 50_000,
+) -> Response:
+    """Positions of every catalogued satellite at one instant (for the globe view).
+
+    One engine call for the whole catalogue (checked SGP4 → TEME → ITRF → geodetic), on a
+    cached catalogue snapshot that is rebuilt only when the catalogue changes.
+    """
     when = time or clock()
-    items: list[PositionOut] = []
-    failed: list[FailedPosition] = []
-    for entry in repo.all_current_entries(session, limit):
-        s = calc.state_at(cache.get(entry.elements), when)
-        if s.geodetic is None or s.position_itrf_km is None:
-            failed.append(
-                FailedPosition(
-                    norad_id=entry.satellite.norad_id, sgp4_status=_status_name(s.status)
-                )
-            )
-            continue
-        items.append(
-            PositionOut(
-                norad_id=entry.satellite.norad_id,
-                name=entry.satellite.object_name,
-                latitude_deg=s.geodetic.latitude_deg,
-                longitude_deg=s.geodetic.longitude_deg,
-                height_km=s.geodetic.height_km,
-                position_itrf_km=_vec(s.position_itrf_km),
-                freshness=classify(entry.elements.epoch, when, entry.elements.deep_space).freshness,
-            )
+    snap = cache.snapshot(session)
+    out = calc.batch_positions(snap.batch, when)
+
+    n = min(limit, len(snap.name))
+    ok = out.status[:n] == 0
+    failed = [
+        FailedPosition(
+            norad_id=int(snap.norad_id[i]), sgp4_status=_status_name(engine.Sgp4Status(int(code)))
         )
-    return PositionsOut(time=when, count=len(items), items=items, failed=failed)
+        for i, code in enumerate(out.status[:n])
+        if code != 0
+    ]
+    xyz = out.position_itrf_km[:n][ok]
+    body = PositionsOut(
+        time=when,
+        count=int(ok.sum()),
+        norad_id=snap.norad_id[:n][ok].tolist(),
+        name=[name for name, good in zip(snap.name[:n], ok, strict=True) if good],
+        latitude_deg=np.degrees(out.latitude_rad[:n][ok]).tolist(),
+        longitude_deg=np.degrees(out.longitude_rad[:n][ok]).tolist(),
+        height_km=out.height_km[:n][ok].tolist(),
+        x_itrf_km=xyz[:, 0].tolist(),
+        y_itrf_km=xyz[:, 1].tolist(),
+        z_itrf_km=xyz[:, 2].tolist(),
+        freshness=classify_many(snap.epoch_unix_ns[:n][ok], snap.deep_space[:n][ok], when),
+        failed=failed,
+    )
+    return Response(content=body.model_dump_json(), media_type="application/json")
 
 
 @router.get("/catalog/status", response_model=CatalogStatus)
-def get_catalog_status(session: SessionDep, clock: ClockDep) -> CatalogStatus:
+def get_catalog_status(session: SessionDep, clock: ClockDep, cache: CacheDep) -> CatalogStatus:
     now = clock()
+    snap = cache.snapshot(session)
     counts: dict[Freshness, int] = {"current": 0, "aging": 0, "stale": 0}
-    entries = repo.all_current_entries(session, limit=1_000_000)
-    for entry in entries:
-        counts[classify(entry.elements.epoch, now, entry.elements.deep_space).freshness] += 1
+    for label in classify_many(snap.epoch_unix_ns, snap.deep_space, now):
+        counts[label] += 1
     return CatalogStatus(
         evaluated_at=now,
-        satellites=len(entries),
+        satellites=len(snap.name),
         freshness_counts=counts,
         latest_fetches=[
             FetchOut(

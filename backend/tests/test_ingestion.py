@@ -130,6 +130,17 @@ def test_bad_records_are_rejected_individually_with_reasons(
 
 
 @pytest.mark.usefixtures("client")
+def test_duplicate_within_one_payload_is_stored_once(
+    app: FastAPI, provider: FixtureProvider
+) -> None:
+    records = decode_omm_json(FIXTURE_JSON.read_bytes())
+    provider.content = payload_with([records[0], records[1], records[0]])
+    report = ingest(app)
+    assert (report.received, report.accepted, report.new, report.duplicates) == (3, 3, 2, 1)
+    assert count(app, ElementSet) == 2
+
+
+@pytest.mark.usefixtures("client")
 def test_undecodable_payload_is_a_logged_error(app: FastAPI, provider: FixtureProvider) -> None:
     provider.content = b'{"not": "an array"}'
     report = ingest(app)

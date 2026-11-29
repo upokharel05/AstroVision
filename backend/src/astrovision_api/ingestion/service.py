@@ -203,8 +203,13 @@ class IngestionService:
             session.add(entry)
             session.flush()
             report.fetch_id = entry.id
+            # Prefetch in bulk so that no row-by-row round trips are needed (a full
+            # catalogue is ~17 000 records), then flush once.
+            norad_ids = sorted({item.norad_id for item in accepted})
+            satellites = _satellites_by_id(session, norad_ids)
+            known = _known_content(session, norad_ids)
             for item in accepted:
-                if self._upsert(session, item, fetched, entry.id):
+                if self._upsert(session, item, fetched, entry.id, satellites, known):
                     report.new += 1
                 else:
                     report.duplicates += 1
@@ -227,11 +232,21 @@ class IngestionService:
         return report
 
     def _upsert(
-        self, session: Session, item: _Accepted, fetched: FetchedElements, fetch_id: int
+        self,
+        session: Session,
+        item: _Accepted,
+        fetched: FetchedElements,
+        fetch_id: int,
+        satellites: dict[int, Satellite],
+        known: set[tuple[int, str]],
     ) -> bool:
-        """Insert the element set unless already stored; returns True if new."""
+        """Insert the element set unless already stored; returns True if new.
+
+        `satellites` and `known` are the prefetched rows, kept up to date as records are
+        added, so duplicates inside a single payload are caught too.
+        """
         now = self._clock()
-        satellite = session.get(Satellite, item.norad_id)
+        satellite = satellites.get(item.norad_id)
         if satellite is None:
             satellite = Satellite(
                 norad_id=item.norad_id,
@@ -241,6 +256,7 @@ class IngestionService:
                 updated_at=now,
             )
             session.add(satellite)
+            satellites[item.norad_id] = satellite
         else:
             if item.object_name and satellite.object_name != item.object_name:
                 satellite.object_name = item.object_name
@@ -248,13 +264,9 @@ class IngestionService:
                 satellite.international_designator = item.designator
             satellite.updated_at = now
 
-        exists = session.scalar(
-            select(ElementSet.id).where(
-                ElementSet.norad_id == item.norad_id, ElementSet.content_sha256 == item.sha256
-            )
-        )
-        if exists is not None:
+        if (item.norad_id, item.sha256) in known:
             return False
+        known.add((item.norad_id, item.sha256))
 
         el, orbit = item.elements, item.orbit
         session.add(
@@ -279,8 +291,36 @@ class IngestionService:
                 deep_space=orbit.deep_space,
             )
         )
-        session.flush()
         return True
+
+
+_CHUNK = 5000  # below SQLite's bound-parameter limit
+
+
+def _satellites_by_id(session: Session, norad_ids: list[int]) -> dict[int, Satellite]:
+    out: dict[int, Satellite] = {}
+    for start in range(0, len(norad_ids), _CHUNK):
+        chunk = norad_ids[start : start + _CHUNK]
+        out.update(
+            {
+                s.norad_id: s
+                for s in session.scalars(select(Satellite).where(Satellite.norad_id.in_(chunk)))
+            }
+        )
+    return out
+
+
+def _known_content(session: Session, norad_ids: list[int]) -> set[tuple[int, str]]:
+    out: set[tuple[int, str]] = set()
+    for start in range(0, len(norad_ids), _CHUNK):
+        chunk = norad_ids[start : start + _CHUNK]
+        rows = session.execute(
+            select(ElementSet.norad_id, ElementSet.content_sha256).where(
+                ElementSet.norad_id.in_(chunk)
+            )
+        )
+        out.update((norad, sha) for norad, sha in rows)
+    return out
 
 
 def decode_stored_fields(raw_fields_json: str) -> OmmRecord:

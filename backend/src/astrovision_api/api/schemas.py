@@ -172,26 +172,30 @@ class LookAnglesOut(BaseModel):
     computed: Computed = Computed()
 
 
-class PositionOut(BaseModel):
-    norad_id: int
-    name: str
-    latitude_deg: float
-    longitude_deg: float
-    height_km: float
-    position_itrf_km: Vector3
-    freshness: Freshness
-
-
 class FailedPosition(BaseModel):
     norad_id: int
     sgp4_status: Sgp4StatusName
 
 
 class PositionsOut(BaseModel):
+    """Columnar: entry i of every list describes the same satellite.
+
+    Parallel arrays keep the full catalogue (~10 000 objects) compact to serialise and map
+    directly onto GPU point buffers in the globe view.
+    """
+
     time: datetime
     count: int
-    items: list[PositionOut]
-    failed: list[FailedPosition]
+    norad_id: list[int]
+    name: list[str]
+    latitude_deg: list[float]
+    longitude_deg: list[float]
+    height_km: list[float] = Field(description="Above the WGS-84 ellipsoid.")
+    x_itrf_km: list[float]
+    y_itrf_km: list[float]
+    z_itrf_km: list[float]
+    freshness: list[Freshness]
+    failed: list[FailedPosition] = Field(description="Satellites SGP4 could not place.")
     computed: Computed = Computed()
 
 

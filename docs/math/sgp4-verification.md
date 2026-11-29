@@ -144,6 +144,33 @@ error 3, that row is the **previous case's last state** (33333 at t = 20 min), b
 AstroVision rejects these elements at construction. The test
 `EpochFailureCaseIsRejectedAndReferenceRowIsStale` asserts both facts.
 
+### SGP4 failures are not permanent in the raw model, so the engine makes them permanent
+Raw SGP4 can report "ok" again *after* a failure. Once the drag polynomials have taken a
+high-drag orbit below the surface, they keep evolving and the radius can climb back above
+1 ER. MINOTAUR R/B (28872) is decayed from about 54 min, "ok" at 120 min, decayed at 1440 min,
+"ok" at 1470 min. The positions in those "ok" windows are meaningless. The reference driver
+avoids this by stopping at the first error. `Sgp4Propagator::propagate_checked` applies the
+same rule to single evaluations:
+
+- scan from the epoch toward t at period/8 and take any raw SGP4 error;
+- if the singly averaged mean perigee radius `am·(1 − em)` (left in the record by `sgp4()`)
+  is below 1 ER, evaluate SGP4 **at the next perigee passage** (the |r| minimum, found by
+  sampling plus golden-section search). On an eccentric orbit the radius dips below the
+  surface only for minutes around perigee, which coarse sampling would miss;
+- every failure reported is one raw SGP4 itself reports, so the guard is never stricter
+  than SGP4: before the first failure, results are bit-identical to `propagate()`.
+
+Verified against the whole suite (`CheckedPropagationHonoursTheStopRule`): before each
+reference stop, checked equals raw bit for bit; at every later driver time it reports
+failure. The API and the batch use checked propagation only.
+
+**Finding: case 20413b.** Raw SGP4 reports this SL-12 R/B (e = 0.79) **decayed at
+1 505 861 min (2.86 years)**: lunisolar perturbations lower its perigee, initially 16 500 km
+up, below the surface. The dip lasts only minutes (the record is "ok" again 30 min later).
+The reference driver samples t = 0 and then 1 844 000 min onwards, so it never saw the decay.
+Its official rows, which we reproduce to 10⁻⁸ km, are therefore post-decay values. They
+remain a valid numerical-reproducibility check but are not physical positions.
+
 ## 4. Independent physics validation (`engine/tests/test_sgp4_physics.cpp`)
 
 Matching the reference shows we reproduce Vallado's code. These checks compare SGP4 output
