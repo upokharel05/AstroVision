@@ -10,7 +10,12 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "structlog>=24.4",
+    "sqlalchemy>=2.0",
+    "httpx2>=2.16",
 ]
+
+[project.scripts]
+astrovision = "astrovision_api.cli:main"
 
 [tool.uv.sources]
 astrovision-engine = { workspace = true }

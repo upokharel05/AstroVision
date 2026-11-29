@@ -19,14 +19,19 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 
 ## Status
 - **Phase 1 (foundation):** complete.
-- **Phase 2 (orbital engine):** in progress. Vallado's reference SGP4 is integrated and
+- **Phase 2 (orbital engine):** complete. Vallado's reference SGP4 is integrated and
   passes the official verification suite at the oracles' printed precision
   (`docs/math/sgp4-verification.md`). TEME → Earth-fixed (ITRF) transforms are validated
   against the paper's Appendix C and against Skyfield (`docs/math/frames.md`). WGS-84
   geodetic coordinates and observer look angles (azimuth, elevation, range, range-rate) are
   exact to round-off and agree with Skyfield to ~1e-13 rad (`docs/math/geodesy-topocentric.md`).
   CCSDS OMM parsing is validated against the same element sets in TLE form
-  (`docs/math/omm.md`). Next: Phase 3 (CelesTrak ingestion, storage, REST API).
+  (`docs/math/omm.md`).
+- **Phase 3 (data and backend):** complete. CelesTrak OMM ingestion with per-record
+  validation, provenance, deduplication and a persisted rate limit; SQLite storage;
+  freshness labelling; a REST API for catalogue search, states, ground tracks, look angles
+  and positions (`docs/backend.md`).
+- **Next:** Phase 4, the operations console (CesiumJS globe, satellite panels).
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload
@@ -41,8 +46,12 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 uv sync --all-packages
 uv run pytest                                   # binding + backend tests
 
+# Fetch real orbital data from CelesTrak (rate-limited to once per 2 h per group)
+uv run astrovision ingest stations visual
+uv run astrovision status
+
 # Run the stack
-uv run uvicorn astrovision_api.main:app --reload --port 8000
+uv run uvicorn --factory astrovision_api.main:create_app --reload --port 8000
 cd frontend; npm ci; npm run dev                # http://localhost:5173
 ```
 

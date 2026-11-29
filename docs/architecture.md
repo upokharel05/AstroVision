@@ -122,6 +122,8 @@ telemetry."*
   fetch time, epoch and content hash.
 - **Bad data:** malformed records are rejected and logged with the reason. They are never
   silently repaired.
+- **Implementation** (Phase 3): provider, ingestion service, storage schema, freshness rules
+  and REST endpoints are described in `docs/backend.md`.
 
 ## 5. Toolchain
 | Concern | Tool |
