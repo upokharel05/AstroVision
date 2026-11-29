@@ -37,6 +37,7 @@ endif()
 # Core library: pure computation, no I/O.
 # ---------------------------------------------------------------------------
 add_library(astrovision_core STATIC
+    src/batch.cpp
     src/elements.cpp
     src/frames.cpp
     src/geodesy.cpp

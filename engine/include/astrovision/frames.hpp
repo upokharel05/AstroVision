@@ -78,6 +78,24 @@ struct EcefState {
 /// Earth's rotation rate including the LOD correction [rad/s].
 [[nodiscard]] double earth_rotation_rate(double length_of_day_s);
 
+/// The TEME ↔ ITRF transform at one instant, with the instant-dependent parts (GMST,
+/// polar-motion matrix, Earth rate) computed once. Use it to convert many states at the
+/// same time. teme_to_ecef()/ecef_to_teme() use it internally, so both paths run the same
+/// arithmetic and give bit-identical results.
+class TemeEcefTransform {
+public:
+    /// @throws InvalidArgumentError for non-finite or implausible Earth orientation values.
+    explicit TemeEcefTransform(UtcTime t_utc, const FrameOptions& options = {});
+
+    [[nodiscard]] EcefState to_ecef(const TemeState& teme) const;
+    [[nodiscard]] TemeState to_teme(const EcefState& ecef) const;
+
+private:
+    Mat3 teme_to_pef_;  // ROT3(θ)
+    Mat3 pef_to_itrf_;  // Wᵀ
+    Vec3 omega_;        // Earth's angular velocity in PEF [rad/s]
+};
+
 /// TEME → ITRF for a state at UTC instant `t_utc`.
 [[nodiscard]] EcefState teme_to_ecef(const TemeState& teme, UtcTime t_utc,
                                      const FrameOptions& options = {});

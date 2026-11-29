@@ -7,7 +7,7 @@ name = "astrovision-engine"
 version = "0.1.0"
 description = "AstroVision C++ orbital engine (SGP4, frames, geodesy) exposed to Python via pybind11"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["numpy>=2"]  # batch results are returned as NumPy arrays
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"

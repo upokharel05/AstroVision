@@ -9,6 +9,7 @@
 /// Vectors cross as (x, y, z) tuples of float; frames are part of the function names, so a
 /// TEME vector cannot be passed where an ITRF vector is expected without it being visible.
 
+#include <astrovision/batch.hpp>
 #include <astrovision/elements.hpp>
 #include <astrovision/error.hpp>
 #include <astrovision/frames.hpp>
@@ -20,11 +21,12 @@
 #include <astrovision/topocentric.hpp>
 #include <astrovision/version.hpp>
 
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include <tuple>
 #include <chrono>
+#include <tuple>
 #include <cstdint>
 #include <iomanip>
 #include <sstream>
@@ -48,6 +50,48 @@ Triple to_triple(const av::Vec3& v) { return {v.x, v.y, v.z}; }
 av::Vec3 to_vec3(const Triple& t) { return {std::get<0>(t), std::get<1>(t), std::get<2>(t)}; }
 
 using StatePair = std::pair<Triple, Triple>; // (position_km, velocity_km_s)
+
+/// Batch results as NumPy arrays (one row per satellite, batch order).
+struct NumpyBatchPositions {
+    py::array_t<std::uint8_t> status;      // Sgp4Status codes; 0 = ok
+    py::array_t<double> position_itrf_km;  // (N, 3)
+    py::array_t<double> velocity_itrf_km_s; // (N, 3)
+    py::array_t<double> latitude_rad;      // (N,)
+    py::array_t<double> longitude_rad;     // (N,)
+    py::array_t<double> height_km;         // (N,)
+};
+
+NumpyBatchPositions to_numpy(const av::BatchPositions& b) {
+    const auto n = static_cast<py::ssize_t>(b.status.size());
+    NumpyBatchPositions out{
+        py::array_t<std::uint8_t>(n),
+        py::array_t<double>({n, py::ssize_t{3}}),
+        py::array_t<double>({n, py::ssize_t{3}}),
+        py::array_t<double>(n),
+        py::array_t<double>(n),
+        py::array_t<double>(n),
+    };
+    auto status = out.status.mutable_unchecked<1>();
+    auto r = out.position_itrf_km.mutable_unchecked<2>();
+    auto v = out.velocity_itrf_km_s.mutable_unchecked<2>();
+    auto lat = out.latitude_rad.mutable_unchecked<1>();
+    auto lon = out.longitude_rad.mutable_unchecked<1>();
+    auto h = out.height_km.mutable_unchecked<1>();
+    for (py::ssize_t i = 0; i < n; ++i) {
+        const auto k = static_cast<std::size_t>(i);
+        status(i) = static_cast<std::uint8_t>(b.status[k]);
+        r(i, 0) = b.position_itrf_km[k].x;
+        r(i, 1) = b.position_itrf_km[k].y;
+        r(i, 2) = b.position_itrf_km[k].z;
+        v(i, 0) = b.velocity_itrf_km_s[k].x;
+        v(i, 1) = b.velocity_itrf_km_s[k].y;
+        v(i, 2) = b.velocity_itrf_km_s[k].z;
+        lat(i) = b.geodetic[k].latitude_rad;
+        lon(i) = b.geodetic[k].longitude_rad;
+        h(i) = b.geodetic[k].height_km;
+    }
+    return out;
+}
 
 } // namespace
 
@@ -241,6 +285,20 @@ PYBIND11_MODULE(_core, m) {
             },
             py::arg("unix_ns"))
         .def(
+            "propagate_checked_minutes",
+            [](const av::Sgp4Propagator& p, double minutes) {
+                return p.propagate_checked(minutes);
+            },
+            py::arg("minutes_since_epoch"),
+            "Like propagate_minutes, but an SGP4 failure is permanent: once SGP4 has failed\n"
+            "between the epoch and t, t reports that failure (see sgp4.hpp).")
+        .def(
+            "propagate_checked_unix_ns",
+            [](const av::Sgp4Propagator& p, std::int64_t ns) {
+                return p.propagate_checked(from_unix_ns(ns));
+            },
+            py::arg("unix_ns"))
+        .def(
             "minutes_since_epoch_unix_ns",
             [](const av::Sgp4Propagator& p, std::int64_t ns) {
                 return p.minutes_since_epoch(from_unix_ns(ns));
@@ -352,4 +410,36 @@ PYBIND11_MODULE(_core, m) {
         },
         py::arg("observer"), py::arg("position_itrf_km"), py::arg("velocity_itrf_km_s"),
         "Azimuth, elevation, range and range-rate of an ITRF state seen from `observer`.");
+
+    // ---- Batch ------------------------------------------------------------------------------
+    py::class_<NumpyBatchPositions>(m, "BatchPositions",
+                                    "Earth-fixed states of a batch at one instant, as NumPy\n"
+                                    "arrays in batch order. Rows whose status is not 0 (OK)\n"
+                                    "are NaN.")
+        .def_readonly("status", &NumpyBatchPositions::status)
+        .def_readonly("position_itrf_km", &NumpyBatchPositions::position_itrf_km)
+        .def_readonly("velocity_itrf_km_s", &NumpyBatchPositions::velocity_itrf_km_s)
+        .def_readonly("latitude_rad", &NumpyBatchPositions::latitude_rad)
+        .def_readonly("longitude_rad", &NumpyBatchPositions::longitude_rad)
+        .def_readonly("height_km", &NumpyBatchPositions::height_km);
+
+    py::class_<av::PropagatorBatch>(m, "PropagatorBatch",
+                                    "Many satellites at one instant in a single engine call\n"
+                                    "(checked SGP4 -> TEME -> ITRF -> geodetic).")
+        .def(py::init<std::vector<av::Sgp4Propagator>>(), py::arg("propagators"))
+        .def("__len__", &av::PropagatorBatch::size)
+        .def(
+            "positions_at_unix_ns",
+            [](const av::PropagatorBatch& batch, std::int64_t ns, const av::EarthOrientation& eop,
+               av::TemeEquinox equinox) {
+                av::BatchPositions result;
+                {
+                    py::gil_scoped_release release; // pure C++: let other threads run
+                    result = batch.positions_at(from_unix_ns(ns), av::FrameOptions{eop, equinox});
+                }
+                return to_numpy(result);
+            },
+            py::arg("unix_ns"), py::arg_v("eop", av::EarthOrientation{}, "EarthOrientation()"),
+            py::arg_v("equinox", av::TemeEquinox::gmst82_kinematic,
+                      "TemeEquinox.GMST82_KINEMATIC"));
 }

@@ -9,18 +9,36 @@
 
 #include <SGP4.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
+#include <optional>
 #include <string>
 
 namespace astrovision {
 
 namespace detail {
+
+/// How far from the epoch one direction (forward or backward) has been scanned for the first
+/// SGP4 failure, and the failure if one was found.
+struct FailureScan {
+    double scanned_min{0.0};
+    bool failed{false};
+    double failure_min{0.0};
+    Sgp4Status status{Sgp4Status::ok};
+};
+
 struct Sgp4Record {
     MeanElements elements;
     Sgp4Options options;
     elsetrec satrec{}; // initialised by sgp4init; never mutated afterwards
+    // Decay guard: a lazily extended scan, shared by all copies of the propagator.
+    mutable std::mutex scan_mutex;
+    mutable FailureScan forward;
+    mutable FailureScan backward;
 };
+
 } // namespace detail
 
 namespace {
@@ -75,6 +93,90 @@ Sgp4Sample run(elsetrec& satrec, double tsince_min) {
         sample.state = {{nan, nan, nan}, {nan, nan, nan}};
     }
     return sample;
+}
+
+/// A raw SGP4 failure at a given time since epoch [min] (magnitude along the scan direction).
+struct Failure {
+    double minutes;
+    Sgp4Status status;
+};
+
+/// Raw SGP4 on a private copy of the initialised record, valid for any evaluation order.
+Sgp4Sample probe(const elsetrec& initialised, double tsince_min) {
+    elsetrec satrec = initialised;
+    return run(satrec, tsince_min);
+}
+
+/// Evaluates SGP4 at the perigee passage within [start, start + span] (minutes from epoch,
+/// measured along `direction`) and returns the failure SGP4 reports there, if any.
+///
+/// The perigee is found as the minimum of |r|: 64 samples, then golden-section refinement
+/// around the smallest one to 1e-3 min (0.06 s). Any sample that fails on the way is itself
+/// a raw SGP4 failure and is returned immediately.
+std::optional<Failure> failure_at_perigee(const elsetrec& initialised, double direction,
+                                          double start, double span) {
+    constexpr int kSamples = 64;
+    double best_t = start;
+    double best_r = std::numeric_limits<double>::infinity();
+    const auto radius_at = [&](double t, std::optional<Failure>& failed) {
+        const Sgp4Sample s = probe(initialised, direction * t);
+        if (!s.ok()) {
+            failed = Failure{t, s.status};
+            return 0.0;
+        }
+        return norm(s.state.position_km);
+    };
+    for (int i = 0; i <= kSamples; ++i) {
+        const double t = start + span * static_cast<double>(i) / kSamples;
+        std::optional<Failure> failed;
+        const double r = radius_at(t, failed);
+        if (failed) {
+            return failed;
+        }
+        if (r < best_r) {
+            best_r = r;
+            best_t = t;
+        }
+    }
+    const double h = span / kSamples;
+    double a = std::max(start, best_t - h);
+    double b = std::min(start + span, best_t + h);
+    constexpr double kInvPhi = 0.6180339887498949;
+    double c = b - kInvPhi * (b - a);
+    double d = a + kInvPhi * (b - a);
+    std::optional<Failure> failed;
+    double rc = radius_at(c, failed);
+    if (failed) {
+        return failed;
+    }
+    double rd = radius_at(d, failed);
+    if (failed) {
+        return failed;
+    }
+    while (b - a > 1e-3) {
+        if (rc < rd) {
+            b = d;
+            d = c;
+            rd = rc;
+            c = b - kInvPhi * (b - a);
+            rc = radius_at(c, failed);
+        } else {
+            a = c;
+            c = d;
+            rc = rd;
+            d = a + kInvPhi * (b - a);
+            rd = radius_at(d, failed);
+        }
+        if (failed) {
+            return failed;
+        }
+    }
+    const double t_perigee = 0.5 * (a + b);
+    const Sgp4Sample at_perigee = probe(initialised, direction * t_perigee);
+    if (!at_perigee.ok()) {
+        return Failure{t_perigee, at_perigee.status};
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -174,6 +276,65 @@ double Sgp4Propagator::minutes_since_epoch(UtcTime t) const {
 const MeanElements& Sgp4Propagator::elements() const noexcept { return record_->elements; }
 
 const Sgp4Options& Sgp4Propagator::options() const noexcept { return record_->options; }
+
+double Sgp4Propagator::failure_scan_step_min() const noexcept {
+    // An eighth of the orbit. The decay test uses the slowly varying mean perigee radius, so
+    // it does not have to land on a perigee passage, and the scan cost stays proportional to
+    // the number of orbits (≈11.6 min for the ISS, 729 min for a 4-day orbit).
+    const double period = kTwoPi / record_->satrec.no_unkozai;
+    return std::max(period / 8.0, 0.5);
+}
+
+Sgp4Sample Sgp4Propagator::propagate_checked(double minutes_since_epoch) const {
+    if (!std::isfinite(minutes_since_epoch)) {
+        throw InvalidArgumentError("propagation time must be finite");
+    }
+    const double target = std::fabs(minutes_since_epoch);
+    const double direction = minutes_since_epoch < 0.0 ? -1.0 : 1.0;
+    {
+        std::lock_guard lock(record_->scan_mutex);
+        detail::FailureScan& scan = direction > 0.0 ? record_->forward : record_->backward;
+        if (!scan.failed && target > scan.scanned_min) {
+            // Continue the scan from where it stopped, on one private record, so a
+            // deep-space integrator also advances incrementally.
+            elsetrec satrec = record_->satrec;
+            const double step = failure_scan_step_min();
+            const double period = kTwoPi / record_->satrec.no_unkozai;
+            double x = scan.scanned_min;
+            while (x < target) {
+                x = std::min(x + step, target);
+                const Sgp4Sample probe = run(satrec, direction * x);
+                std::optional<Failure> failure;
+                if (!probe.ok()) {
+                    failure = Failure{x, probe.status};
+                } else if (satrec.am * (1.0 - satrec.em) < 1.0) {
+                    // The singly averaged mean perigee radius am·(1 − em), which sgp4()
+                    // leaves in the record, is below 1 Earth radius, so the next perigee
+                    // passage may take the orbit below the surface. On an eccentric orbit that
+                    // dip lasts only minutes, which a coarse sample would miss, so evaluate
+                    // SGP4 at the perigee passage itself.
+                    failure = failure_at_perigee(record_->satrec, direction, x, period);
+                }
+                if (failure) {
+                    scan.failed = true;
+                    scan.failure_min = failure->minutes;
+                    scan.status = failure->status;
+                    break;
+                }
+            }
+            scan.scanned_min = std::max(scan.scanned_min, x);
+        }
+        if (scan.failed && target >= scan.failure_min) {
+            constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+            return Sgp4Sample{scan.status, {{nan, nan, nan}, {nan, nan, nan}}};
+        }
+    }
+    return propagate(minutes_since_epoch);
+}
+
+Sgp4Sample Sgp4Propagator::propagate_checked(UtcTime t) const {
+    return propagate_checked(minutes_since_epoch(t));
+}
 
 MeanOrbit Sgp4Propagator::mean_orbit() const noexcept {
     const elsetrec& s = record_->satrec;

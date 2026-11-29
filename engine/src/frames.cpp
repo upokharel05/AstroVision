@@ -38,25 +38,32 @@ void require_finite_eop(const EarthOrientation& eop) {
     }
 }
 
-/// The state-independent parts of the transform at one instant.
-struct Transform {
-    Mat3 teme_to_pef;  // ROT3(θ)
-    Mat3 pef_to_itrf;  // Wᵀ
-    Vec3 omega;        // Earth's angular velocity in PEF [rad/s]
-};
+} // namespace
 
-Transform transform_at(UtcTime t_utc, const FrameOptions& options) {
+TemeEcefTransform::TemeEcefTransform(UtcTime t_utc, const FrameOptions& options) {
     require_finite_eop(options.eop);
     const JulianDate jd_ut1 = ut1_julian_date(t_utc, options.eop.ut1_minus_utc_s);
-    return Transform{
-        rot3(teme_to_pef_angle(jd_ut1, options.equinox)),
+    teme_to_pef_ = rot3(teme_to_pef_angle(jd_ut1, options.equinox));
+    pef_to_itrf_ =
         polar_motion_matrix(options.eop.polar_motion_x_rad, options.eop.polar_motion_y_rad)
-            .transposed(),
-        Vec3{0.0, 0.0, earth_rotation_rate(options.eop.length_of_day_s)},
-    };
+            .transposed();
+    omega_ = Vec3{0.0, 0.0, earth_rotation_rate(options.eop.length_of_day_s)};
 }
 
-} // namespace
+EcefState TemeEcefTransform::to_ecef(const TemeState& teme) const {
+    const Vec3 r_pef = teme_to_pef_ * teme.position_km;
+    // Transport theorem: velocity seen in the rotating frame loses ω × r.
+    const Vec3 v_pef = teme_to_pef_ * teme.velocity_km_s - cross(omega_, r_pef);
+    return EcefState{pef_to_itrf_ * r_pef, pef_to_itrf_ * v_pef};
+}
+
+TemeState TemeEcefTransform::to_teme(const EcefState& ecef) const {
+    const Mat3 itrf_to_pef = pef_to_itrf_.transposed();
+    const Mat3 pef_to_teme = teme_to_pef_.transposed();
+    const Vec3 r_pef = itrf_to_pef * ecef.position_km;
+    const Vec3 v_pef = itrf_to_pef * ecef.velocity_km_s;
+    return TemeState{pef_to_teme * r_pef, pef_to_teme * (v_pef + cross(omega_, r_pef))};
+}
 
 JulianDate ut1_julian_date(UtcTime t_utc, double ut1_minus_utc_s) {
     if (!std::isfinite(ut1_minus_utc_s)) {
@@ -97,20 +104,11 @@ double earth_rotation_rate(double length_of_day_s) {
 }
 
 EcefState teme_to_ecef(const TemeState& teme, UtcTime t_utc, const FrameOptions& options) {
-    const Transform x = transform_at(t_utc, options);
-    const Vec3 r_pef = x.teme_to_pef * teme.position_km;
-    // Transport theorem: velocity seen in the rotating frame loses ω × r.
-    const Vec3 v_pef = x.teme_to_pef * teme.velocity_km_s - cross(x.omega, r_pef);
-    return EcefState{x.pef_to_itrf * r_pef, x.pef_to_itrf * v_pef};
+    return TemeEcefTransform(t_utc, options).to_ecef(teme);
 }
 
 TemeState ecef_to_teme(const EcefState& ecef, UtcTime t_utc, const FrameOptions& options) {
-    const Transform x = transform_at(t_utc, options);
-    const Mat3 itrf_to_pef = x.pef_to_itrf.transposed();
-    const Mat3 pef_to_teme = x.teme_to_pef.transposed();
-    const Vec3 r_pef = itrf_to_pef * ecef.position_km;
-    const Vec3 v_pef = itrf_to_pef * ecef.velocity_km_s;
-    return TemeState{pef_to_teme * r_pef, pef_to_teme * (v_pef + cross(x.omega, r_pef))};
+    return TemeEcefTransform(t_utc, options).to_teme(ecef);
 }
 
 } // namespace astrovision

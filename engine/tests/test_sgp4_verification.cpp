@@ -479,6 +479,43 @@ TEST_P(Sgp4Verification, BatchEqualsIndividualCalls) {
     }
 }
 
+// The reference driver stops at the first error. Checked propagation must report a failure
+// at every later driver time, even where raw SGP4 would say ok again.
+TEST_P(Sgp4Verification, CheckedPropagationHonoursTheStopRule) {
+    const VerificationCase& c = GetParam();
+    if (c.catnum == kEpochFailureCase) {
+        GTEST_SKIP() << "rejected at epoch";
+    }
+    const Sgp4Propagator prop(parse_case(c));
+    const std::vector<double> times = driver_times(c);
+    const std::vector<Sgp4Sample> raw = prop.propagate(times);
+    const std::size_t n_ok = leading_ok(raw);
+    for (std::size_t k = n_ok; k < times.size(); ++k) {
+        EXPECT_FALSE(prop.propagate_checked(times[k]).ok()) << c.name << " t=" << times[k];
+    }
+    if (c.name == "20413b") {
+        // The driver jumps from t = 0 straight to 1.844e6 min. Raw SGP4 itself reports decay
+        // at 1.506e6 min (2.86 yr: lunisolar perturbations lower the perigee of this
+        // e = 0.79 orbit below the surface), so every sampled time after t = 0 is post-decay.
+        // Show that the failure is SGP4's own, not an artifact of the scan: raw SGP4 reports
+        // decay at this perigee passage (found with a period/64 scan), and only for minutes,
+        // which is why the guard tests the mean perigee rather than sampled radii.
+        EXPECT_EQ(prop.propagate(1505861.451880965).status, Sgp4Status::decayed);
+        EXPECT_TRUE(prop.propagate(1505861.451880965 + 30.0).ok());
+        EXPECT_TRUE(prop.propagate_checked(0.0).ok());
+        for (std::size_t k = 1; k < times.size(); ++k) {
+            EXPECT_EQ(prop.propagate_checked(times[k]).status, Sgp4Status::decayed);
+        }
+        return;
+    }
+    // Before the reference's stop, checked equals raw (no failure hidden between samples).
+    for (std::size_t k = 0; k < n_ok; ++k) {
+        const Sgp4Sample checked = prop.propagate_checked(times[k]);
+        ASSERT_TRUE(checked.ok()) << c.name << " t=" << times[k];
+        EXPECT_EQ(checked.state.position_km, raw[k].state.position_km) << c.name;
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(Vallado2006, Sgp4Verification, ::testing::ValuesIn(all_cases()),
                          // Not named `info`: that would shadow a name inside the gtest macro.
                          [](const ::testing::TestParamInfo<VerificationCase>& param_info) {

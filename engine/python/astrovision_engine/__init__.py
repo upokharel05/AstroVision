@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from ._core import (
     AstroVisionError,
+    BatchPositions,
     EarthOrientation,
     Geodetic,
     InvalidArgumentError,
@@ -23,6 +24,7 @@ from ._core import (
     MeanOrbit,
     Observer,
     ParseError,
+    PropagatorBatch,
     Sgp4Gravity,
     Sgp4Mode,
     Sgp4Propagator,
@@ -50,6 +52,7 @@ from ._core import (
 
 __all__ = [
     "AstroVisionError",
+    "BatchPositions",
     "EarthOrientation",
     "Geodetic",
     "InvalidArgumentError",
@@ -60,6 +63,7 @@ __all__ = [
     "MeanOrbit",
     "Observer",
     "ParseError",
+    "PropagatorBatch",
     "Sgp4Gravity",
     "Sgp4Mode",
     "Sgp4Propagator",
@@ -85,7 +89,9 @@ __all__ = [
     "parse_ccsds_epoch",
     "parse_omm",
     "parse_tle",
+    "positions_at",
     "propagate",
+    "propagate_checked",
     "teme_to_itrf",
     "teme_to_itrf_unix_ns",
     "teme_to_pef_angle",
@@ -128,6 +134,27 @@ def julian_date_to_datetime(jd: JulianDate) -> datetime:
 def propagate(propagator: Sgp4Propagator, when: datetime) -> Sgp4Sample:
     """SGP4 state in TEME at a timezone-aware instant."""
     return propagator.propagate_unix_ns(datetime_to_unix_ns(when))
+
+
+def propagate_checked(propagator: Sgp4Propagator, when: datetime) -> Sgp4Sample:
+    """SGP4 state in TEME, where an SGP4 failure (e.g. decay) is permanent.
+
+    Use this for anything shown to users: raw SGP4 can report "ok" again after a decay,
+    with meaningless positions. See Sgp4Propagator::propagate_checked in sgp4.hpp.
+    """
+    return propagator.propagate_checked_unix_ns(datetime_to_unix_ns(when))
+
+
+def positions_at(
+    batch: PropagatorBatch,
+    when: datetime,
+    eop: EarthOrientation | None = None,
+    equinox: TemeEquinox = TemeEquinox.GMST82_KINEMATIC,
+) -> BatchPositions:
+    """Earth-fixed positions of every satellite in `batch` at a timezone-aware instant."""
+    return batch.positions_at_unix_ns(
+        datetime_to_unix_ns(when), eop if eop is not None else EarthOrientation(), equinox
+    )
 
 
 def teme_to_itrf(

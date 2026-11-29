@@ -7,8 +7,12 @@ from __future__ import annotations
 import collections.abc
 import typing
 
+import numpy
+import numpy.typing
+
 __all__: list[str] = [
     "AstroVisionError",
+    "BatchPositions",
     "EarthOrientation",
     "Geodetic",
     "InvalidArgumentError",
@@ -19,6 +23,7 @@ __all__: list[str] = [
     "MeanOrbit",
     "Observer",
     "ParseError",
+    "PropagatorBatch",
     "Sgp4Gravity",
     "Sgp4Mode",
     "Sgp4Propagator",
@@ -278,6 +283,16 @@ class Sgp4Propagator:
     def minutes_since_epoch_unix_ns(
         self, unix_ns: typing.SupportsInt | typing.SupportsIndex
     ) -> float: ...
+    def propagate_checked_minutes(
+        self, minutes_since_epoch: typing.SupportsFloat | typing.SupportsIndex
+    ) -> Sgp4Sample:
+        """
+        Like propagate_minutes, but an SGP4 failure is permanent: once SGP4 has failed
+        between the epoch and t, t reports that failure (see sgp4.hpp).
+        """
+    def propagate_checked_unix_ns(
+        self, unix_ns: typing.SupportsInt | typing.SupportsIndex
+    ) -> Sgp4Sample: ...
     def propagate_minutes(
         self, minutes_since_epoch: typing.SupportsFloat | typing.SupportsIndex
     ) -> Sgp4Sample: ...
@@ -390,6 +405,39 @@ class LookAngles:
     def range_km(self) -> float: ...
     @property
     def range_rate_km_s(self) -> float: ...
+
+class BatchPositions:
+    """
+    Earth-fixed states of a batch at one instant, as NumPy
+    arrays in batch order. Rows whose status is not 0 (OK)
+    are NaN.
+    """
+    @property
+    def height_km(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def latitude_rad(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def longitude_rad(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def position_itrf_km(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def status(self) -> numpy.typing.NDArray[numpy.uint8]: ...
+    @property
+    def velocity_itrf_km_s(self) -> numpy.typing.NDArray[numpy.float64]: ...
+
+class PropagatorBatch:
+    """
+    Many satellites at one instant in a single engine call
+    (checked SGP4 -> TEME -> ITRF -> geodetic).
+    """
+    def __init__(self, propagators: collections.abc.Sequence[Sgp4Propagator]) -> None: ...
+    def __len__(self) -> int: ...
+    def positions_at_unix_ns(
+        self,
+        unix_ns: typing.SupportsInt | typing.SupportsIndex,
+        eop: EarthOrientation = ...,
+        equinox: TemeEquinox = ...,
+    ) -> BatchPositions: ...
 
 def earth_rotation_rate(
     length_of_day_s: typing.SupportsFloat | typing.SupportsIndex = 0.0,

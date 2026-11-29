@@ -130,6 +130,35 @@ public:
     /// propagate() for each time individually (verified in the tests).
     [[nodiscard]] std::vector<Sgp4Sample> propagate(std::span<const double> minutes_since_epoch) const;
 
+    /// Propagation under the reference driver's rule that **an SGP4 failure is permanent**.
+    ///
+    /// Raw SGP4 is not monotonic in failure: after a high-drag orbit "decays" (radius below
+    /// 1 Earth radius), the drag polynomials keep evolving and later times can report ok
+    /// again, with meaningless positions (e.g. SGP4-VER case 28872: decayed at 54 min, "ok"
+    /// at 120 min). The verification driver avoids this by stopping at the first error; this
+    /// method enforces the same rule for single evaluations.
+    ///
+    /// It scans from the epoch toward `t` with step failure_scan_step_min() (period/8) and
+    /// remembers the first failure in each direction. A failure is always one that raw SGP4
+    /// itself reports, so the guard never declares failure earlier than SGP4 does:
+    ///   * any coarse sample where SGP4 returns an error;
+    ///   * when the singly averaged mean perigee radius am·(1 − em) is below 1 Earth radius,
+    ///     SGP4 evaluated at the next perigee passage (the |r| minimum, located by sampling
+    ///     and golden-section search). This catches eccentric orbits, whose radius dips below
+    ///     the surface only for minutes around perigee, which a coarse sample would miss.
+    /// A time at or beyond the first failure reports it; earlier times return raw SGP4
+    /// results unchanged. The scan is incremental, cached and thread-safe.
+    ///
+    /// Even the verification set shows why this matters: case 20413b's reference rows at
+    /// 1.844e6 min come after raw SGP4 has already reported decay at 1.506e6 min (lunisolar
+    /// perturbations lower the perigee of that e = 0.79 orbit below the surface). The driver
+    /// never sampled it. Those rows reproduce the numerics but are not physical positions.
+    [[nodiscard]] Sgp4Sample propagate_checked(double minutes_since_epoch) const;
+    [[nodiscard]] Sgp4Sample propagate_checked(UtcTime t) const;
+
+    /// Scan step used by propagate_checked() [min].
+    [[nodiscard]] double failure_scan_step_min() const noexcept;
+
     /// Minutes from the element epoch to `t`, computed from two-part Julian dates.
     [[nodiscard]] double minutes_since_epoch(UtcTime t) const;
 
