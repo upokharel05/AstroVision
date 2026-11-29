@@ -189,3 +189,94 @@ export const catalogStatusSchema = z.object({
   ),
 })
 export type CatalogStatus = z.infer<typeof catalogStatusSchema>
+
+// ---- Observer analysis (Phase 5) ------------------------------------------------------------
+
+const observerSchema = z.object({
+  latitude_deg: z.number(),
+  longitude_deg: z.number(),
+  height_m: z.number(),
+})
+
+const passPointSchema = z.object({
+  time: isoDateTime,
+  azimuth_deg: z.number(),
+  elevation_deg: z.number(),
+  range_km: z.number(),
+})
+export type PassPoint = z.infer<typeof passPointSchema>
+
+export const passSchema = z.object({
+  rise: passPointSchema,
+  culmination: passPointSchema,
+  set: passPointSchema,
+  duration_s: z.number().nonnegative(),
+  starts_before_window: z.boolean(),
+  ends_after_window: z.boolean(),
+  visible: z.boolean(),
+  visible_from: isoDateTime.nullable(),
+  visible_until: isoDateTime.nullable(),
+  sunlit_at_culmination: z.boolean(),
+  sun_elevation_at_culmination_deg: z.number(),
+})
+export type Pass = z.infer<typeof passSchema>
+
+export const passesSchema = z.object({
+  norad_id: z.number().int(),
+  name: z.string(),
+  observer: observerSchema,
+  start: isoDateTime,
+  end: isoDateTime,
+  min_elevation_deg: z.number(),
+  twilight_sun_elevation_deg: z.number(),
+  sgp4_status: sgp4StatusSchema,
+  stopped_at: isoDateTime.nullable(),
+  search_step_s: z.number(),
+  passes: z.array(passSchema),
+  element_epoch: isoDateTime,
+  freshness_at_start: freshnessInfoSchema,
+  freshness_at_end: freshnessInfoSchema,
+  visibility_model: z.string(),
+  computed: computedSchema,
+})
+export type Passes = z.infer<typeof passesSchema>
+
+const SKY_COLUMNS = [
+  'norad_id',
+  'name',
+  'azimuth_deg',
+  'elevation_deg',
+  'range_km',
+  'range_rate_km_s',
+  'sunlit',
+  'visible',
+  'freshness',
+] as const
+
+/** Columnar like positions: satellites above min_elevation, highest first. */
+export const skySchema = z
+  .object({
+    time: isoDateTime,
+    observer: observerSchema,
+    min_elevation_deg: z.number(),
+    twilight_sun_elevation_deg: z.number(),
+    sun: z.object({ azimuth_deg: z.number(), elevation_deg: z.number() }),
+    observer_in_darkness: z.boolean(),
+    count: z.number().int().nonnegative(),
+    norad_id: z.array(z.number().int()),
+    name: z.array(z.string()),
+    azimuth_deg: z.array(z.number()),
+    elevation_deg: z.array(z.number()),
+    range_km: z.array(z.number()),
+    range_rate_km_s: z.array(z.number()),
+    sunlit: z.array(z.boolean()),
+    visible: z.array(z.boolean()),
+    freshness: z.array(freshnessSchema),
+    not_placed: z.number().int().nonnegative(),
+    visibility_model: z.string(),
+    computed: computedSchema,
+  })
+  .refine((s) => SKY_COLUMNS.every((c) => s[c].length === s.count), {
+    message: 'sky columns have inconsistent lengths',
+  })
+export type Sky = z.infer<typeof skySchema>

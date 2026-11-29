@@ -33,6 +33,8 @@ function backend() {
     '/api/v1/satellites/25544': fixtures.satellite,
     '/api/v1/satellites/25544/state': fixtures.state,
     '/api/v1/satellites/25544/ground-track': fixtures.groundTrack,
+    '/api/v1/satellites/25544/passes': fixtures.passes,
+    '/api/v1/sky': fixtures.sky,
     '/api/v1/satellites/67685': { ...fixtures.satellite, norad_id: 67685, name: 'GXIBA-1' },
     '/api/v1/satellites/67685/state': fixtures.stateDecayed,
     '/api/v1/satellites/67685/ground-track': { ...fixtures.groundTrack, norad_id: 67685 },
@@ -41,6 +43,7 @@ function backend() {
 
 describe('App', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.stubGlobal('fetch', vi.fn(backend()))
   })
 
@@ -77,5 +80,49 @@ describe('App', () => {
     await user.click(await screen.findByRole('button', { name: 'pick GXIBA-1 on globe' }))
     expect(await screen.findByTestId('sgp4-status')).toHaveTextContent('SGP4 reports decayed')
     expect(screen.queryByTestId('latitude')).not.toBeInTheDocument()
+  })
+
+  it('asks for an observer site before any observer analysis', async () => {
+    render(<App />)
+    expect(await screen.findByRole('form', { name: 'Observer location' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Overhead now' })).not.toBeInTheDocument()
+    const calls = vi.mocked(fetch).mock.calls.map(([u]) => String(u))
+    expect(calls.some((u) => u.startsWith('/api/v1/sky'))).toBe(false)
+  })
+
+  it('validates the site, then shows the sky and passes for the selected satellite', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    const form = await screen.findByRole('form', { name: 'Observer location' })
+    await user.type(within(form).getByLabelText(/Latitude/), '95')
+    await user.type(within(form).getByLabelText(/Longitude/), '-105.27')
+    await user.click(within(form).getByRole('button', { name: 'Save site' }))
+    expect(within(form).getByText('Latitude must be −90 to 90')).toBeInTheDocument()
+
+    await user.clear(within(form).getByLabelText(/Latitude/))
+    await user.type(within(form).getByLabelText(/Latitude/), '40.015')
+    await user.click(within(form).getByRole('button', { name: 'Save site' }))
+    expect(await screen.findByTestId('observer-site')).toHaveTextContent('40.015°N 105.270°W')
+    expect(JSON.parse(localStorage.getItem('astrovision.observer.v1') ?? 'null')).toEqual({
+      latitudeDeg: 40.015,
+      longitudeDeg: -105.27,
+      heightM: 0,
+    })
+
+    // Sky: the recorded evening snapshot (9 objects up, all sunlit and visible).
+    expect(await screen.findByTestId('sky-summary')).toHaveTextContent('9 above the horizon · 9 sunlit and visible')
+    const overhead = screen.getByRole('table', { name: 'Satellites overhead' })
+    const sky = vi.mocked(fetch).mock.calls.map(([u]) => String(u)).find((u) => u.startsWith('/api/v1/sky'))
+    expect(sky).toContain('lat=40.015')
+    expect(sky).toContain('lon=-105.27')
+
+    // Selecting from the sky list predicts that satellite's passes.
+    await user.click(within(overhead).getAllByRole('button', { name: 'ISS (ZARYA)' })[0]!)
+    const list = await screen.findByRole('list', { name: 'Predicted passes' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(12)
+    await user.click(screen.getByRole('checkbox', { name: /Visible only/ }))
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(list).getAllByText(/^Visible 00:38:26–00:43:16$/)).toHaveLength(1)
+    expect(screen.getByText(/no atmospheric refraction/)).toBeInTheDocument()
   })
 })

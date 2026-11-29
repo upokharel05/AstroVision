@@ -15,7 +15,9 @@
 #include <astrovision/frames.hpp>
 #include <astrovision/geodesy.hpp>
 #include <astrovision/omm.hpp>
+#include <astrovision/passes.hpp>
 #include <astrovision/sgp4.hpp>
+#include <astrovision/sun.hpp>
 #include <astrovision/time.hpp>
 #include <astrovision/tle.hpp>
 #include <astrovision/topocentric.hpp>
@@ -26,6 +28,7 @@
 #include <pybind11/stl.h>
 
 #include <chrono>
+#include <optional>
 #include <tuple>
 #include <cstdint>
 #include <iomanip>
@@ -59,6 +62,16 @@ struct NumpyBatchPositions {
     py::array_t<double> latitude_rad;      // (N,)
     py::array_t<double> longitude_rad;     // (N,)
     py::array_t<double> height_km;         // (N,)
+};
+
+/// Batch look angles from one observer as NumPy arrays (batch order).
+struct NumpyBatchSky {
+    py::array_t<std::uint8_t> status;
+    py::array_t<double> azimuth_rad;
+    py::array_t<double> elevation_rad;
+    py::array_t<double> range_km;
+    py::array_t<double> range_rate_km_s;
+    py::array_t<bool> sunlit;
 };
 
 NumpyBatchPositions to_numpy(const av::BatchPositions& b) {
@@ -423,6 +436,16 @@ PYBIND11_MODULE(_core, m) {
         .def_readonly("longitude_rad", &NumpyBatchPositions::longitude_rad)
         .def_readonly("height_km", &NumpyBatchPositions::height_km);
 
+    py::class_<NumpyBatchSky>(m, "BatchSky",
+                              "Look angles and illumination of a batch from one observer at one\n"
+                              "instant (NumPy arrays, batch order). NaN where status is not 0.")
+        .def_readonly("status", &NumpyBatchSky::status)
+        .def_readonly("azimuth_rad", &NumpyBatchSky::azimuth_rad)
+        .def_readonly("elevation_rad", &NumpyBatchSky::elevation_rad)
+        .def_readonly("range_km", &NumpyBatchSky::range_km)
+        .def_readonly("range_rate_km_s", &NumpyBatchSky::range_rate_km_s)
+        .def_readonly("sunlit", &NumpyBatchSky::sunlit);
+
     py::class_<av::PropagatorBatch>(m, "PropagatorBatch",
                                     "Many satellites at one instant in a single engine call\n"
                                     "(checked SGP4 -> TEME -> ITRF -> geodetic).")
@@ -441,5 +464,119 @@ PYBIND11_MODULE(_core, m) {
             },
             py::arg("unix_ns"), py::arg_v("eop", av::EarthOrientation{}, "EarthOrientation()"),
             py::arg_v("equinox", av::TemeEquinox::gmst82_kinematic,
+                      "TemeEquinox.GMST82_KINEMATIC"))
+        .def(
+            "sky_at_unix_ns",
+            [](const av::PropagatorBatch& batch, const av::Observer& observer, std::int64_t ns,
+               const av::EarthOrientation& eop, av::TemeEquinox equinox) {
+                av::BatchSky sky;
+                {
+                    py::gil_scoped_release release;
+                    sky = batch.sky_at(observer, from_unix_ns(ns), av::FrameOptions{eop, equinox});
+                }
+                const auto n = static_cast<py::ssize_t>(sky.status.size());
+                NumpyBatchSky out{py::array_t<std::uint8_t>(n), py::array_t<double>(n),
+                                  py::array_t<double>(n), py::array_t<double>(n),
+                                  py::array_t<double>(n), py::array_t<bool>(n)};
+                auto st = out.status.mutable_unchecked<1>();
+                auto az = out.azimuth_rad.mutable_unchecked<1>();
+                auto el = out.elevation_rad.mutable_unchecked<1>();
+                auto rg = out.range_km.mutable_unchecked<1>();
+                auto rr = out.range_rate_km_s.mutable_unchecked<1>();
+                auto lit = out.sunlit.mutable_unchecked<1>();
+                for (py::ssize_t i = 0; i < n; ++i) {
+                    const auto k = static_cast<std::size_t>(i);
+                    st(i) = static_cast<std::uint8_t>(sky.status[k]);
+                    az(i) = sky.azimuth_rad[k];
+                    el(i) = sky.elevation_rad[k];
+                    rg(i) = sky.range_km[k];
+                    rr(i) = sky.range_rate_km_s[k];
+                    lit(i) = sky.sunlit[k];
+                }
+                return out;
+            },
+            py::arg("observer"), py::arg("unix_ns"),
+            py::arg_v("eop", av::EarthOrientation{}, "EarthOrientation()"),
+            py::arg_v("equinox", av::TemeEquinox::gmst82_kinematic,
                       "TemeEquinox.GMST82_KINEMATIC"));
+
+    // ---- Sun, illumination and passes -------------------------------------------------------
+    m.def(
+        "sun_position_mod_km",
+        [](const av::JulianDate& jd_ut1) { return to_triple(av::sun_position_mod_km(jd_ut1)); },
+        py::arg("jd_ut1"),
+        "Geocentric Sun [km], mean equator and equinox of date (Vallado Alg. 29, ~0.01 deg).");
+    m.def(
+        "is_sunlit",
+        [](const Triple& r_sat, const Triple& r_sun) {
+            return av::is_sunlit(to_vec3(r_sat), to_vec3(r_sun));
+        },
+        py::arg("r_sat_km"), py::arg("r_sun_km"),
+        "Sun-centre visible from the satellite (Earth as a sphere); vectors in one frame.");
+    m.def(
+        "sun_look_angles_unix_ns",
+        [](const av::Observer& o, std::int64_t ns, const av::EarthOrientation& eop,
+           av::TemeEquinox equinox) {
+            return av::sun_look_angles(o, from_unix_ns(ns), av::FrameOptions{eop, equinox});
+        },
+        py::arg("observer"), py::arg("unix_ns"),
+        py::arg_v("eop", av::EarthOrientation{}, "EarthOrientation()"),
+        py::arg_v("equinox", av::TemeEquinox::gmst82_kinematic, "TemeEquinox.GMST82_KINEMATIC"));
+
+    py::class_<av::PassPoint>(m, "PassPoint")
+        .def_property_readonly("unix_ns", [](const av::PassPoint& p) { return to_unix_ns(p.time); })
+        .def_readonly("azimuth_rad", &av::PassPoint::azimuth_rad)
+        .def_readonly("elevation_rad", &av::PassPoint::elevation_rad)
+        .def_readonly("range_km", &av::PassPoint::range_km);
+
+    py::class_<av::Pass>(m, "Pass")
+        .def_readonly("rise", &av::Pass::rise)
+        .def_readonly("culmination", &av::Pass::culmination)
+        .def_readonly("set", &av::Pass::set)
+        .def_readonly("starts_before_window", &av::Pass::starts_before_window)
+        .def_readonly("ends_after_window", &av::Pass::ends_after_window)
+        .def_readonly("visible", &av::Pass::visible)
+        .def_readonly("sunlit_at_culmination", &av::Pass::sunlit_at_culmination)
+        .def_property_readonly("visible_from_unix_ns",
+                               [](const av::Pass& p) -> std::optional<std::int64_t> {
+                                   if (!p.visible_from) return std::nullopt;
+                                   return to_unix_ns(*p.visible_from);
+                               })
+        .def_property_readonly("visible_until_unix_ns",
+                               [](const av::Pass& p) -> std::optional<std::int64_t> {
+                                   if (!p.visible_until) return std::nullopt;
+                                   return to_unix_ns(*p.visible_until);
+                               });
+
+    py::class_<av::PassSearch>(m, "PassSearch")
+        .def_readonly("passes", &av::PassSearch::passes)
+        .def_readonly("status", &av::PassSearch::status)
+        .def_readonly("step_s", &av::PassSearch::step_s)
+        .def_property_readonly("stopped_at_unix_ns",
+                               [](const av::PassSearch& s) -> std::optional<std::int64_t> {
+                                   if (!s.stopped_at) return std::nullopt;
+                                   return to_unix_ns(*s.stopped_at);
+                               });
+
+    m.def(
+        "find_passes_unix_ns",
+        [](const av::Sgp4Propagator& prop, const av::Observer& observer, std::int64_t start_ns,
+           std::int64_t end_ns, double min_elevation_rad, double twilight_sun_elevation_rad,
+           double visibility_step_s, const av::EarthOrientation& eop, av::TemeEquinox equinox) {
+            av::PassOptions options;
+            options.min_elevation_rad = min_elevation_rad;
+            options.twilight_sun_elevation_rad = twilight_sun_elevation_rad;
+            options.visibility_step_s = visibility_step_s;
+            options.frame = av::FrameOptions{eop, equinox};
+            py::gil_scoped_release release;
+            return av::find_passes(prop, observer, from_unix_ns(start_ns), from_unix_ns(end_ns),
+                                   options);
+        },
+        py::arg("propagator"), py::arg("observer"), py::arg("start_unix_ns"),
+        py::arg("end_unix_ns"), py::arg("min_elevation_rad") = 0.0,
+        py::arg("twilight_sun_elevation_rad") = -6.0 * 3.141592653589793 / 180.0,
+        py::arg("visibility_step_s") = 10.0,
+        py::arg_v("eop", av::EarthOrientation{}, "EarthOrientation()"),
+        py::arg_v("equinox", av::TemeEquinox::gmst82_kinematic, "TemeEquinox.GMST82_KINEMATIC"),
+        "Predict passes over [start, end] (see passes.hpp). Times as Unix ns.");
 }

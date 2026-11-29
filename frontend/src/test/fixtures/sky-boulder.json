@@ -1,0 +1,122 @@
+{
+  "azimuth_deg": [
+    30.738077352206158,
+    30.738077352206158,
+    30.738077352206158,
+    30.738098795414615,
+    30.738098795414615,
+    30.738098795414615,
+    30.738098795414615,
+    30.738098795414615,
+    234.14142894727584
+  ],
+  "computed": {
+    "calculated": true,
+    "earth_orientation": "IERS Earth orientation not applied (UT1 = UTC, no polar motion): up to ~420 m east-west and ~15 m additional ground-position error",
+    "method": "SGP4 propagation (Vallado et al. 2006, AIAA 2006-6753) of public GP mean elements. Calculated position, not spacecraft telemetry."
+  },
+  "count": 9,
+  "elevation_deg": [
+    39.37181424707957,
+    39.37181424707957,
+    39.37181424707957,
+    39.37180732811989,
+    39.37180732811989,
+    39.37180732811989,
+    39.37180732811989,
+    39.37180732811989,
+    4.54643942533105
+  ],
+  "freshness": [
+    "current",
+    "current",
+    "current",
+    "current",
+    "current",
+    "current",
+    "current",
+    "current",
+    "current"
+  ],
+  "min_elevation_deg": 0.0,
+  "name": [
+    "ISS (ZARYA)",
+    "POISK",
+    "ISS (NAUKA)",
+    "PROGRESS-MS 34",
+    "SOYUZ-MS 29",
+    "PROGRESS-MS 35",
+    "CREW DRAGON 13",
+    "PROGRESS-MS 36",
+    "DUPLEX"
+  ],
+  "norad_id": [
+    25544,
+    36086,
+    49044,
+    68837,
+    100057,
+    100712,
+    100882,
+    101457,
+    66906
+  ],
+  "not_placed": 0,
+  "observer": {
+    "height_m": 1655.0,
+    "latitude_deg": 40.015,
+    "longitude_deg": -105.27
+  },
+  "observer_in_darkness": true,
+  "range_km": [
+    629.1685231076563,
+    629.1685231076563,
+    629.1685231076563,
+    629.1684570407997,
+    629.1684570407997,
+    629.1684570407997,
+    629.1684570407997,
+    629.1684570407997,
+    1626.6862115523093
+  ],
+  "range_rate_km_s": [
+    -0.019958730080416254,
+    -0.019958730080416254,
+    -0.019958730080416254,
+    -0.01995666918168093,
+    -0.01995666918168093,
+    -0.01995666918168093,
+    -0.01995666918168093,
+    -0.01995666918168093,
+    -0.06455584982439909
+  ],
+  "sun": {
+    "azimuth_deg": 252.1371595861212,
+    "elevation_deg": -12.206841392306066
+  },
+  "sunlit": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "time": "2026-11-29T00:41:36Z",
+  "twilight_sun_elevation_deg": -6.0,
+  "visibility_model": "Visible = satellite sunlit (Sun-centre line of sight past a spherical Earth, R = 6378.137 km) and the Sun below the twilight threshold at the observer, sampled every 10 s within each pass. Elevations are geometric: no atmospheric refraction (~0.57 deg at the horizon). Brightness (magnitude) is not modelled.",
+  "visible": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ]
+}

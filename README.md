@@ -35,7 +35,12 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
   catalogue (~17 000 objects, offline imagery, no ion token), search, a satellite panel,
   trajectory and ground track, with every response validated and labelled as calculated.
   Verified end to end in a headless browser (`docs/frontend.md`).
-- **Next:** Phase 5, observer analysis (pass prediction, visibility).
+- **Phase 5 (observer analysis):** complete. Sun position, Earth-shadow test, pass prediction
+  (every local maximum refined, so grazing passes shorter than the search step are found;
+  rise/set to 1 ms) and optical visibility, plus a whole-catalogue "overhead now" view.
+  Cross-checked against Skyfield and JPL DE421: identical pass sequences at four sites,
+  rise/set within 0.27 s, Sun direction within 0.0094° (`docs/math/observer.md`).
+- **Next:** Phase 6, Docker packaging, deployment and operations documentation.
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload

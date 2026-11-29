@@ -42,7 +42,9 @@ add_library(astrovision_core STATIC
     src/frames.cpp
     src/geodesy.cpp
     src/omm.cpp
+    src/passes.cpp
     src/sgp4.cpp
+    src/sun.cpp
     src/time.cpp
     src/tle.cpp
     src/topocentric.cpp

@@ -9,11 +9,13 @@ local time.
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime, timedelta
 
 from ._core import (
     AstroVisionError,
     BatchPositions,
+    BatchSky,
     EarthOrientation,
     Geodetic,
     InvalidArgumentError,
@@ -24,6 +26,9 @@ from ._core import (
     MeanOrbit,
     Observer,
     ParseError,
+    Pass,
+    PassPoint,
+    PassSearch,
     PropagatorBatch,
     Sgp4Gravity,
     Sgp4Mode,
@@ -33,8 +38,10 @@ from ._core import (
     TemeEquinox,
     __version__,
     earth_rotation_rate,
+    find_passes_unix_ns,
     geodetic_to_itrf,
     gmst_iau82,
+    is_sunlit,
     itrf_to_geodetic,
     itrf_to_teme_unix_ns,
     julian_centuries_since_j2000,
@@ -46,6 +53,8 @@ from ._core import (
     parse_ccsds_epoch,
     parse_omm,
     parse_tle,
+    sun_look_angles_unix_ns,
+    sun_position_mod_km,
     teme_to_itrf_unix_ns,
     teme_to_pef_angle,
 )
@@ -53,6 +62,7 @@ from ._core import (
 __all__ = [
     "AstroVisionError",
     "BatchPositions",
+    "BatchSky",
     "EarthOrientation",
     "Geodetic",
     "InvalidArgumentError",
@@ -63,6 +73,9 @@ __all__ = [
     "MeanOrbit",
     "Observer",
     "ParseError",
+    "Pass",
+    "PassPoint",
+    "PassSearch",
     "PropagatorBatch",
     "Sgp4Gravity",
     "Sgp4Mode",
@@ -74,8 +87,11 @@ __all__ = [
     "__version__",
     "datetime_to_unix_ns",
     "earth_rotation_rate",
+    "find_passes",
+    "find_passes_unix_ns",
     "geodetic_to_itrf",
     "gmst_iau82",
+    "is_sunlit",
     "itrf_to_geodetic",
     "itrf_to_teme",
     "itrf_to_teme_unix_ns",
@@ -92,10 +108,15 @@ __all__ = [
     "positions_at",
     "propagate",
     "propagate_checked",
+    "sky_at",
+    "sun_look_angles",
+    "sun_look_angles_unix_ns",
+    "sun_position_mod_km",
     "teme_to_itrf",
     "teme_to_itrf_unix_ns",
     "teme_to_pef_angle",
     "to_julian_date",
+    "unix_ns_to_datetime",
 ]
 
 Vector3 = tuple[float, float, float]
@@ -189,3 +210,61 @@ def itrf_to_teme(
         eop if eop is not None else EarthOrientation(),
         equinox,
     )
+
+
+def sky_at(
+    batch: PropagatorBatch,
+    observer: Observer,
+    when: datetime,
+    eop: EarthOrientation | None = None,
+    equinox: TemeEquinox = TemeEquinox.GMST82_KINEMATIC,
+) -> BatchSky:
+    """Every satellite in `batch` as seen by `observer` at a timezone-aware instant."""
+    return batch.sky_at_unix_ns(
+        observer,
+        datetime_to_unix_ns(when),
+        eop if eop is not None else EarthOrientation(),
+        equinox,
+    )
+
+
+def sun_look_angles(
+    observer: Observer,
+    when: datetime,
+    eop: EarthOrientation | None = None,
+    equinox: TemeEquinox = TemeEquinox.GMST82_KINEMATIC,
+) -> LookAngles:
+    """The Sun as seen by `observer` (geometric; no refraction)."""
+    return sun_look_angles_unix_ns(
+        observer, datetime_to_unix_ns(when), eop if eop is not None else EarthOrientation(), equinox
+    )
+
+
+def find_passes(
+    propagator: Sgp4Propagator,
+    observer: Observer,
+    start: datetime,
+    end: datetime,
+    min_elevation_deg: float = 0.0,
+    twilight_sun_elevation_deg: float = -6.0,
+    visibility_step_s: float = 10.0,
+    eop: EarthOrientation | None = None,
+    equinox: TemeEquinox = TemeEquinox.GMST82_KINEMATIC,
+) -> PassSearch:
+    """Passes of `propagator` over `observer` between two timezone-aware instants."""
+    return find_passes_unix_ns(
+        propagator,
+        observer,
+        datetime_to_unix_ns(start),
+        datetime_to_unix_ns(end),
+        math.radians(min_elevation_deg),
+        math.radians(twilight_sun_elevation_deg),
+        visibility_step_s,
+        eop if eop is not None else EarthOrientation(),
+        equinox,
+    )
+
+
+def unix_ns_to_datetime(ns: int) -> datetime:
+    """UTC datetime for integer Unix nanoseconds (truncated to microseconds)."""
+    return _UNIX_EPOCH + timedelta(microseconds=ns // 1_000)

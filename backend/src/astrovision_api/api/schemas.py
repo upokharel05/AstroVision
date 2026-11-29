@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from ..domain.freshness import Freshness
-from ..services.propagation import EOP_NOTE
+from ..services.propagation import EOP_NOTE, VISIBILITY_NOTE
 
 Sgp4StatusName = Literal[
     "OK",
@@ -217,3 +217,74 @@ class CatalogStatus(BaseModel):
     satellites: int
     freshness_counts: dict[Freshness, int]
     latest_fetches: list[FetchOut]
+
+
+class PassPointOut(BaseModel):
+    time: datetime
+    azimuth_deg: float = Field(description="From north through east.")
+    elevation_deg: float = Field(description="Geometric (no atmospheric refraction).")
+    range_km: float
+
+
+class PassOut(BaseModel):
+    rise: PassPointOut = Field(description="Crossing of min_elevation, or the window start.")
+    culmination: PassPointOut = Field(description="Highest point within the window.")
+    set: PassPointOut = Field(description="Crossing of min_elevation, or the window end.")
+    duration_s: float
+    starts_before_window: bool = Field(description="Already up at the window start (clipped).")
+    ends_after_window: bool = Field(
+        description="Still up at the window end, or SGP4 stopped (clipped)."
+    )
+    visible: bool = Field(description="Optically visible at some sampled instant (see notes).")
+    visible_from: datetime | None
+    visible_until: datetime | None
+    sunlit_at_culmination: bool
+    sun_elevation_at_culmination_deg: float
+
+
+class PassesOut(BaseModel):
+    norad_id: int
+    name: str
+    observer: ObserverOut
+    start: datetime
+    end: datetime
+    min_elevation_deg: float
+    twilight_sun_elevation_deg: float
+    sgp4_status: Sgp4StatusName = Field(description="OK, or the failure that ended the search.")
+    stopped_at: datetime | None = Field(description="When SGP4 failed (passes end there).")
+    search_step_s: float
+    passes: list[PassOut]
+    element_epoch: datetime
+    freshness_at_start: FreshnessInfo
+    freshness_at_end: FreshnessInfo
+    visibility_model: str = VISIBILITY_NOTE
+    computed: Computed = Computed()
+
+
+class SunOut(BaseModel):
+    azimuth_deg: float
+    elevation_deg: float
+
+
+class SkyOut(BaseModel):
+    """Columnar, like PositionsOut: satellites above min_elevation, highest first."""
+
+    time: datetime
+    observer: ObserverOut
+    min_elevation_deg: float
+    twilight_sun_elevation_deg: float
+    sun: SunOut
+    observer_in_darkness: bool = Field(description="Sun below the twilight threshold.")
+    count: int
+    norad_id: list[int]
+    name: list[str]
+    azimuth_deg: list[float]
+    elevation_deg: list[float]
+    range_km: list[float]
+    range_rate_km_s: list[float]
+    sunlit: list[bool]
+    visible: list[bool] = Field(description="Sunlit and the observer in darkness.")
+    freshness: list[Freshness]
+    not_placed: int = Field(description="Satellites SGP4 could not place at this time.")
+    visibility_model: str = VISIBILITY_NOTE
+    computed: Computed = Computed()

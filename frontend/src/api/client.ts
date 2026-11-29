@@ -4,19 +4,24 @@
 import type { z } from 'zod'
 
 import { ApiError } from './health'
+import type { ObserverSite } from '../observer'
 import {
   catalogStatusSchema,
   groundTrackSchema,
+  passesSchema,
   positionsSchema,
   satelliteDetailSchema,
   satelliteListSchema,
+  skySchema,
   stateSchema,
   type CatalogStatus,
   type GroundTrack,
+  type Passes,
   type Positions,
   type SatelliteDetail,
   type SatelliteList,
   type SatelliteState,
+  type Sky,
 } from './schemas'
 
 const BASE = '/api/v1'
@@ -107,4 +112,25 @@ export const api = {
 
   positions: (signal?: AbortSignal): Promise<Positions> =>
     getJson('/positions', positionsSchema, {}, signal),
+
+  passes: (
+    noradId: number,
+    site: ObserverSite,
+    days: number,
+    minElevationDeg: number,
+    signal?: AbortSignal,
+  ): Promise<Passes> =>
+    getJson(
+      `/satellites/${noradId}/passes`,
+      passesSchema,
+      { ...siteQuery(site), days, min_elevation_deg: minElevationDeg },
+      signal,
+    ),
+
+  sky: (site: ObserverSite, signal?: AbortSignal): Promise<Sky> =>
+    getJson('/sky', skySchema, siteQuery(site), signal),
+}
+
+function siteQuery(site: ObserverSite): Query {
+  return { lat: site.latitudeDeg, lon: site.longitudeDeg, height_m: site.heightM }
 }

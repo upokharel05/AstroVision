@@ -82,6 +82,8 @@ the class.
 | `GET /satellites/{id}/ground-track?start=&end=&step_s=` | sub-satellite track (default: one orbital period from now; at most 7 days and 10 000 points) |
 | `GET /satellites/{id}/look-angles?lat=&lon=&height_m=&time=` | azimuth, geometric elevation, range, range-rate |
 | `GET /positions?time=&limit=` | every current satellite's position, **columnar** (parallel arrays) for the globe, plus the objects SGP4 could not place |
+| `GET /satellites/{id}/passes?lat=&lon=&height_m=&start=&days=&min_elevation_deg=&twilight_deg=` | passes over an observer (default 2 days, at most 10): rise, culmination and set (time, azimuth, elevation, range), window-edge flags, optical visibility window, Sun elevation at culmination; stops and reports if SGP4 fails. Method: `docs/math/observer.md` |
+| `GET /sky?lat=&lon=&height_m=&time=&min_elevation_deg=&twilight_deg=` | every satellite above an observer's horizon, highest first, **columnar**, with sunlit and visible flags, the Sun's position and whether the observer is dark |
 
 Conventions:
 - **Times** are ISO 8601 *with a timezone*. A naive time gets a 422, never a guess. The
@@ -121,6 +123,8 @@ CelesTrak `active` group: **16 929 records, all accepted** (17 056 objects inclu
 |---|---|---|---|
 | `GET /positions` (17 055 objects) | 7.5 s | **0.12–0.22 s** (3.4 s for the first call after start-up) | engine `PropagatorBatch`: one C++ call, frame transform computed once per instant, NumPy out (the engine part takes 29 ms); cached catalogue snapshot validated by a version query; serialised once, with no FastAPI re-validation |
 | `GET /catalog/status` | 2.6 s | snapshot-based | same snapshot plus vectorised freshness |
+| `GET /sky` (17 055 objects) | — | 0.25 s | `PropagatorBatch::sky_at`: the Sun once per instant, look angles and shadow test per satellite in one C++ call |
+| `GET /satellites/{id}/passes` (10 days) | — | 0.25 s ISS, 0.37 s GEO | engine pass search (grid of P/100, refined maxima, bisected roots) |
 | Ingest 16 915 records | 102 s | **16 s** | bulk prefetch of satellites and content hashes, a single flush |
 
 The engine's batch results are bit-identical to the per-satellite path

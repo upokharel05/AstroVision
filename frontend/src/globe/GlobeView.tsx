@@ -12,6 +12,8 @@
  *   primitive, drawn synchronously like the points). Every vertex is an API point. With
  *   depthTestAgainstTerrain off (Cesium's default), lines are drawn over the globe surface,
  *   so the ~1 km chord sag between 30 s surface samples does not hide the ground track.
+ * - Observer site (when set): a separate point collection, so picking never confuses it with a
+ *   satellite.
  * - requestRenderMode: frames are drawn only when something changes.
  */
 import 'cesium/Build/Cesium/Widgets/widgets.css'
@@ -36,6 +38,7 @@ import {
 import { useEffect, useRef } from 'react'
 
 import type { Freshness, GroundTrack, Positions } from '../api/schemas'
+import type { ObserverSite } from '../observer'
 import { FRESHNESS_COLOR } from '../format'
 import { pointsFromPositions, sameMembership } from './model'
 
@@ -53,15 +56,20 @@ const SCALE_BY_DISTANCE = new NearFarScalar(1e6, 1.4, 1e8, 0.7)
 const scratch = new Cartesian3()
 const TRAJECTORY_COLOR = Color.CYAN.withAlpha(0.9)
 const GROUND_TRACK_COLOR = Color.YELLOW.withAlpha(0.8)
+const OBSERVER_COLOR = Color.fromCssColorString('#ff7bf2')
+// Within this camera distance the marker skips the depth test so coarse surface tiles never
+// clip it; farther away it is depth-tested, so the Earth hides it when on the far side.
+const OBSERVER_DEPTH_TEST_OFF_M = 9_000_000
 
 interface Props {
   positions: Positions | null
   selectedId: number | null
   track: GroundTrack | null
+  observer: ObserverSite | null
   onSelect: (noradId: number) => void
 }
 
-export default function GlobeView({ positions, selectedId, track, onSelect }: Props) {
+export default function GlobeView({ positions, selectedId, track, observer, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const viewerRef = useRef<Viewer | null>(null)
   const pointsRef = useRef<PointPrimitiveCollection | null>(null)
@@ -72,6 +80,7 @@ export default function GlobeView({ positions, selectedId, track, onSelect }: Pr
   }>({ ids: [], byId: new Map(), freshness: new Map() })
   const highlighted = useRef<number | null>(null)
   const linesRef = useRef<PolylineCollection | null>(null)
+  const observerRef = useRef<PointPrimitiveCollection | null>(null)
   const onSelectRef = useRef(onSelect)
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -100,6 +109,7 @@ export default function GlobeView({ positions, selectedId, track, onSelect }: Pr
     viewer.scene.globe.enableLighting = false
     const points = viewer.scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection
     const lines = viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection
+    const site = viewer.scene.primitives.add(new PointPrimitiveCollection()) as PointPrimitiveCollection
 
     const handler = new ScreenSpaceEventHandler(viewer.scene.canvas)
     handler.setInputAction((click: ScreenSpaceEventHandler.PositionedEvent) => {
@@ -113,6 +123,7 @@ export default function GlobeView({ positions, selectedId, track, onSelect }: Pr
     viewerRef.current = viewer
     pointsRef.current = points
     linesRef.current = lines
+    observerRef.current = site
     return () => {
       handler.destroy()
       viewer.destroy()
@@ -121,6 +132,7 @@ export default function GlobeView({ positions, selectedId, track, onSelect }: Pr
       indexRef.current = { ids: [], byId: new Map(), freshness: new Map() }
       highlighted.current = null
       linesRef.current = null
+      observerRef.current = null
     }
   }, [])
 
@@ -214,6 +226,26 @@ export default function GlobeView({ positions, selectedId, track, onSelect }: Pr
     }
     viewer.scene.requestRender()
   }, [track, selectedId])
+
+  // ---- observer site ----------------------------------------------------------------------
+  useEffect(() => {
+    const viewer = viewerRef.current
+    const site = observerRef.current
+    if (!viewer || !site) return
+    site.removeAll()
+    if (observer) {
+      site.add({
+        id: 'observer',
+        position: Cartesian3.fromDegrees(observer.longitudeDeg, observer.latitudeDeg, observer.heightM),
+        pixelSize: 10,
+        color: OBSERVER_COLOR,
+        outlineColor: Color.BLACK,
+        outlineWidth: 2,
+        disableDepthTestDistance: OBSERVER_DEPTH_TEST_OFF_M,
+      })
+    }
+    viewer.scene.requestRender()
+  }, [observer])
 
   return <div ref={container} className="globe" data-testid="globe" />
 }

@@ -1,4 +1,4 @@
-# Operations console (Phase 4)
+# Operations console (Phases 4 and 5)
 
 Code: `frontend/src/`. React 19 + TypeScript 7 + Vite 8, with CesiumJS 1.147 for the globe and
 Zod for runtime validation of API responses.
@@ -26,6 +26,9 @@ Zod for runtime validation of API responses.
 | `components/CatalogOverview` | Objects tracked, freshness distribution, last fetch per provider group |
 | `components/SatelliteSearch` | Debounced search (name, NORAD ID, designator); with an empty query, the most recently updated element sets |
 | `components/SatellitePanel` | Identity, freshness, calculated position (2 s poll), mean elements, SGP4 mean-orbit summary, provenance |
+| `components/ObserverPanel` | Observer site: typed in, or the browser's location on request; validated against the API's limits; kept in localStorage only. **No default site**: without one, nothing observer-specific is shown |
+| `components/SkyPanel` | "Overhead now" from `/sky` every 10 s: count above the horizon, count visible, Sun elevation, highest 12 (click to select) |
+| `components/PassesPanel` | Next 3 days of passes for the selected satellite: rise / max / set with compass directions, visible window, reason when not visible (sky too bright, in Earth shadow), minimum elevation 0/10/30°, visible-only filter |
 | `globe/GlobeView` | The only Cesium module (lazy-loaded) |
 | `globe/model.ts`, `trackWindow.ts`, `format.ts` | Pure, unit-tested helpers |
 
@@ -74,9 +77,18 @@ Defects this found and fixed (none were visible to the unit tests, which stub th
 - **Track lines not drawn** via the Entity API, although the entities were valid and shown.
   Replaced with the synchronous `PolylineCollection` primitive, which was verified to render.
 
+**Observer analysis, end to end (Phase 5).** Same setup, live catalogue, observer at Boulder:
+- Site validation, saving and reloading from localStorage.
+- Sky panel: 1 010 objects above the horizon, 546 visible, Sun at −26°.
+- ISS selected: 18 passes in 3 days. Changing the minimum elevation to 30° re-predicts in
+  0.35 s.
+- Observer marker rendered over Colorado, and hidden when on the far side.
+- 0 failed requests, 0 console errors.
+
 ## 4. Known limitations
 
 - The remaining main-thread load was measured under *software* WebGL. Real GPU performance
   was not measured here.
 - Cesium is 4.2 MB (1.1 MB gzipped), loaded lazily after the console shell.
-- Observer analysis (passes, visibility) is Phase 5.
+- Pass predictions are geometric (no refraction) and "visible" is a necessary condition,
+  not a brightness forecast (see `docs/math/observer.md` §4).

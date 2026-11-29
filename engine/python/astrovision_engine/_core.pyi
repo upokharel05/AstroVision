@@ -13,6 +13,7 @@ import numpy.typing
 __all__: list[str] = [
     "AstroVisionError",
     "BatchPositions",
+    "BatchSky",
     "EarthOrientation",
     "Geodetic",
     "InvalidArgumentError",
@@ -23,6 +24,9 @@ __all__: list[str] = [
     "MeanOrbit",
     "Observer",
     "ParseError",
+    "Pass",
+    "PassPoint",
+    "PassSearch",
     "PropagatorBatch",
     "Sgp4Gravity",
     "Sgp4Mode",
@@ -31,8 +35,10 @@ __all__: list[str] = [
     "Sgp4Status",
     "TemeEquinox",
     "earth_rotation_rate",
+    "find_passes_unix_ns",
     "geodetic_to_itrf",
     "gmst_iau82",
+    "is_sunlit",
     "itrf_to_geodetic",
     "itrf_to_teme_unix_ns",
     "julian_centuries_since_j2000",
@@ -44,6 +50,8 @@ __all__: list[str] = [
     "parse_ccsds_epoch",
     "parse_omm",
     "parse_tle",
+    "sun_look_angles_unix_ns",
+    "sun_position_mod_km",
     "teme_to_itrf_unix_ns",
     "teme_to_pef_angle",
 ]
@@ -425,6 +433,24 @@ class BatchPositions:
     @property
     def velocity_itrf_km_s(self) -> numpy.typing.NDArray[numpy.float64]: ...
 
+class BatchSky:
+    """
+    Look angles and illumination of a batch from one observer at one
+    instant (NumPy arrays, batch order). NaN where status is not 0.
+    """
+    @property
+    def azimuth_rad(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def elevation_rad(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def range_km(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def range_rate_km_s(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    @property
+    def status(self) -> numpy.typing.NDArray[numpy.uint8]: ...
+    @property
+    def sunlit(self) -> numpy.typing.NDArray[numpy.bool]: ...
+
 class PropagatorBatch:
     """
     Many satellites at one instant in a single engine call
@@ -438,12 +464,74 @@ class PropagatorBatch:
         eop: EarthOrientation = ...,
         equinox: TemeEquinox = ...,
     ) -> BatchPositions: ...
+    def sky_at_unix_ns(
+        self,
+        observer: Observer,
+        unix_ns: typing.SupportsInt | typing.SupportsIndex,
+        eop: EarthOrientation = ...,
+        equinox: TemeEquinox = ...,
+    ) -> BatchSky: ...
+
+class PassPoint:
+    @property
+    def azimuth_rad(self) -> float: ...
+    @property
+    def elevation_rad(self) -> float: ...
+    @property
+    def range_km(self) -> float: ...
+    @property
+    def unix_ns(self) -> int: ...
+
+class Pass:
+    @property
+    def culmination(self) -> PassPoint: ...
+    @property
+    def ends_after_window(self) -> bool: ...
+    @property
+    def rise(self) -> PassPoint: ...
+    @property
+    def set(self) -> PassPoint: ...
+    @property
+    def starts_before_window(self) -> bool: ...
+    @property
+    def sunlit_at_culmination(self) -> bool: ...
+    @property
+    def visible(self) -> bool: ...
+    @property
+    def visible_from_unix_ns(self) -> int | None: ...
+    @property
+    def visible_until_unix_ns(self) -> int | None: ...
+
+class PassSearch:
+    @property
+    def passes(self) -> list[Pass]: ...
+    @property
+    def status(self) -> Sgp4Status: ...
+    @property
+    def step_s(self) -> float: ...
+    @property
+    def stopped_at_unix_ns(self) -> int | None: ...
 
 def earth_rotation_rate(
     length_of_day_s: typing.SupportsFloat | typing.SupportsIndex = 0.0,
 ) -> float:
     """
     Earth's inertial rotation rate including the LOD correction [rad/s].
+    """
+
+def find_passes_unix_ns(
+    propagator: Sgp4Propagator,
+    observer: Observer,
+    start_unix_ns: typing.SupportsInt | typing.SupportsIndex,
+    end_unix_ns: typing.SupportsInt | typing.SupportsIndex,
+    min_elevation_rad: typing.SupportsFloat | typing.SupportsIndex = 0.0,
+    twilight_sun_elevation_rad: typing.SupportsFloat | typing.SupportsIndex = -0.10471975511965977,
+    visibility_step_s: typing.SupportsFloat | typing.SupportsIndex = 10.0,
+    eop: EarthOrientation = ...,
+    equinox: TemeEquinox = ...,
+) -> PassSearch:
+    """
+    Predict passes over [start, end] (see passes.hpp). Times as Unix ns.
     """
 
 def geodetic_to_itrf(site: Geodetic) -> tuple[float, float, float]:
@@ -454,6 +542,22 @@ def geodetic_to_itrf(site: Geodetic) -> tuple[float, float, float]:
 def gmst_iau82(jd_ut1: JulianDate) -> float:
     """
     Greenwich Mean Sidereal Time (IAU-82) in radians, in [0, 2*pi).
+    """
+
+def is_sunlit(
+    r_sat_km: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+    r_sun_km: tuple[
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+        typing.SupportsFloat | typing.SupportsIndex,
+    ],
+) -> bool:
+    """
+    Sun-centre visible from the satellite (Earth as a sphere); vectors in one frame.
     """
 
 def itrf_to_geodetic(
@@ -552,6 +656,17 @@ def parse_omm(fields: collections.abc.Mapping[str, str]) -> MeanElements:
 def parse_tle(line1: str, line2: str, verify_checksum: bool = True) -> MeanElements:
     """
     Parses a two-line element set. Raises ParseError or InvalidElementsError.
+    """
+
+def sun_look_angles_unix_ns(
+    observer: Observer,
+    unix_ns: typing.SupportsInt | typing.SupportsIndex,
+    eop: EarthOrientation = ...,
+    equinox: TemeEquinox = ...,
+) -> LookAngles: ...
+def sun_position_mod_km(jd_ut1: JulianDate) -> tuple[float, float, float]:
+    """
+    Geocentric Sun [km], mean equator and equinox of date (Vallado Alg. 29, ~0.01 deg).
     """
 
 def teme_to_itrf_unix_ns(

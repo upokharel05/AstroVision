@@ -9,6 +9,7 @@
 #include <astrovision/frames.hpp>
 #include <astrovision/geodesy.hpp>
 #include <astrovision/sgp4.hpp>
+#include <astrovision/topocentric.hpp>
 
 #include <cstddef>
 #include <vector>
@@ -24,6 +25,16 @@ struct BatchPositions {
     std::vector<Geodetic> geodetic;
 };
 
+/// The batch as seen by one observer at one instant. NaN where status is not ok.
+struct BatchSky {
+    std::vector<Sgp4Status> status;
+    std::vector<double> azimuth_rad;
+    std::vector<double> elevation_rad;
+    std::vector<double> range_km;
+    std::vector<double> range_rate_km_s;
+    std::vector<bool> sunlit; ///< Sun-centre criterion (sun.hpp); false where status is not ok
+};
+
 class PropagatorBatch {
 public:
     explicit PropagatorBatch(std::vector<Sgp4Propagator> propagators);
@@ -32,6 +43,11 @@ public:
 
     /// @throws InvalidArgumentError for implausible Earth orientation values.
     [[nodiscard]] BatchPositions positions_at(UtcTime t_utc, const FrameOptions& options = {}) const;
+
+    /// Look angles and illumination of every satellite from `observer` at `t_utc`. The Sun is
+    /// computed once for the instant.
+    [[nodiscard]] BatchSky sky_at(const Observer& observer, UtcTime t_utc,
+                                  const FrameOptions& options = {}) const;
 
 private:
     std::vector<Sgp4Propagator> propagators_;

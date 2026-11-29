@@ -2,10 +2,14 @@ import { lazy, Suspense, useCallback, useState } from 'react'
 
 import { api } from './api/client'
 import { CatalogOverview } from './components/CatalogOverview'
+import { ObserverPanel } from './components/ObserverPanel'
+import { PassesPanel } from './components/PassesPanel'
 import { SatellitePanel } from './components/SatellitePanel'
 import { SatelliteSearch } from './components/SatelliteSearch'
+import { SkyPanel } from './components/SkyPanel'
 import { SystemStatus } from './components/SystemStatus'
 import { latest, usePolling } from './hooks/usePolling'
+import { loadSite, saveSite, type ObserverSite } from './observer'
 import { trackWindow } from './trackWindow'
 
 // Cesium is large and needs WebGL; load it on demand (and keep it out of unit tests).
@@ -17,6 +21,11 @@ const TRACK_INTERVAL_MS = 60_000
 export default function App() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const select = useCallback((id: number) => setSelectedId(id), [])
+  const [site, setSite] = useState<ObserverSite | null>(() => loadSite())
+  const changeSite = useCallback((next: ObserverSite | null) => {
+    setSite(next)
+    saveSite(next)
+  }, [])
 
   const positions = usePolling(api.positions, POSITIONS_INTERVAL_MS, 'positions')
   const detail = usePolling((s) => api.satellite(selectedId ?? 0, s), 5 * 60_000, selectedId)
@@ -52,6 +61,8 @@ export default function App() {
         <aside className="sidebar">
           <CatalogOverview />
           <SatelliteSearch selectedId={selectedId} onSelect={select} />
+          <ObserverPanel site={site} onChange={changeSite} />
+          <SkyPanel site={site} selectedId={selectedId} onSelect={select} />
           <SystemStatus />
         </aside>
         <main className="globe-area">
@@ -60,12 +71,14 @@ export default function App() {
               positions={pos}
               selectedId={selectedId}
               track={latest(track)}
+              observer={site}
               onSelect={select}
             />
           </Suspense>
         </main>
         <aside className="sidebar right">
           <SatellitePanel noradId={selectedId} detail={detail} />
+          <PassesPanel noradId={selectedId} site={site} />
         </aside>
       </div>
     </div>

@@ -68,3 +68,4 @@ class Settings(BaseSettings):
     # ---- Computation limits ---------------------------------------------------------------
     max_ground_track_points: int = Field(default=10_000, gt=0)
     max_ground_track_span_s: float = Field(default=7 * 86400.0, gt=0.0)
+    max_pass_window_days: float = Field(default=10.0, gt=0.0, le=31.0)

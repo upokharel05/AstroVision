@@ -210,3 +210,46 @@ def look_angles_at(
         la.range_km,
         la.range_rate_km_s,
     )
+
+
+# ---- Observer analysis (Phase 5) -----------------------------------------------------------
+
+VISIBILITY_NOTE = (
+    "Visible = satellite sunlit (Sun-centre line of sight past a spherical Earth, R = 6378.137 "
+    "km) and the Sun below the twilight threshold at the observer, sampled every 10 s within "
+    "each pass. Elevations are geometric: no atmospheric refraction (~0.57 deg at the horizon). "
+    "Brightness (magnitude) is not modelled."
+)
+
+
+def find_passes(
+    prop: engine.Sgp4Propagator,
+    observer: engine.Observer,
+    start: datetime,
+    end: datetime,
+    min_elevation_deg: float,
+    twilight_sun_elevation_deg: float,
+) -> engine.PassSearch:
+    """Passes over [start, end] (engine: grid scan, every local maximum refined, 1 ms roots)."""
+    return engine.find_passes(
+        prop,
+        observer,
+        start,
+        end,
+        min_elevation_deg=min_elevation_deg,
+        twilight_sun_elevation_deg=twilight_sun_elevation_deg,
+        eop=NO_EOP,
+    )
+
+
+def sky(
+    batch: engine.PropagatorBatch, observer: engine.Observer, when: datetime
+) -> engine.BatchSky:
+    """Every satellite in the batch as seen by one observer (single engine call)."""
+    return engine.sky_at(batch, observer, when, NO_EOP)
+
+
+def sun_direction_deg(observer: engine.Observer, when: datetime) -> tuple[float, float]:
+    """(azimuth, elevation) of the Sun in degrees, geometric."""
+    la = engine.sun_look_angles(observer, when, NO_EOP)
+    return math.degrees(la.azimuth_rad), math.degrees(la.elevation_rad)

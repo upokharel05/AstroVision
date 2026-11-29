@@ -28,14 +28,19 @@ from .schemas import (
     MeanElementsOut,
     MeanOrbitOut,
     ObserverOut,
+    PassesOut,
+    PassOut,
+    PassPointOut,
     PositionsOut,
     Provenance,
     SatelliteDetail,
     SatelliteList,
     SatelliteSummary,
     Sgp4StatusName,
+    SkyOut,
     StateOut,
     StateVector,
+    SunOut,
     TrackPointOut,
     Vector3,
 )
@@ -347,3 +352,155 @@ def get_catalog_status(session: SessionDep, clock: ClockDep, cache: CacheDep) ->
             for f in repo.latest_fetches(session)
         ],
     )
+
+
+# ---- Observer analysis (Phase 5) -----------------------------------------------------------
+
+Latitude = Annotated[float, Query(ge=-90.0, le=90.0, description="Observer geodetic latitude")]
+Longitude = Annotated[float, Query(ge=-180.0, le=180.0, description="Observer longitude, east +")]
+HeightM = Annotated[float, Query(ge=-500.0, le=10_000.0, description="Above WGS-84, metres")]
+Twilight = Annotated[
+    float,
+    Query(
+        ge=-18.0,
+        le=0.0,
+        description="Sun elevation below which the observer is dark: -6 civil, -12 nautical, "
+        "-18 astronomical",
+    ),
+]
+
+
+def _observer(lat: float, lon: float, height_m: float) -> engine.Observer:
+    return engine.Observer(engine.Geodetic.from_degrees(lat, lon, height_m / 1000.0))
+
+
+def _pass_point(p: engine.PassPoint) -> PassPointOut:
+    return PassPointOut(
+        time=engine.unix_ns_to_datetime(p.unix_ns),
+        azimuth_deg=math.degrees(p.azimuth_rad),
+        elevation_deg=math.degrees(p.elevation_rad),
+        range_km=p.range_km,
+    )
+
+
+def _optional_time(ns: int | None) -> datetime | None:
+    return None if ns is None else engine.unix_ns_to_datetime(ns)
+
+
+@router.get("/satellites/{norad_id}/passes", response_model=PassesOut)
+def get_passes(
+    norad_id: NoradId,
+    session: SessionDep,
+    clock: ClockDep,
+    cache: CacheDep,
+    settings: SettingsDep,
+    lat: Latitude,
+    lon: Longitude,
+    height_m: HeightM = 0.0,
+    start: OptionalTime = None,
+    days: Annotated[float, Query(gt=0.0, le=31.0, description="Search window length")] = 2.0,
+    min_elevation_deg: Annotated[float, Query(ge=-5.0, le=89.0)] = 10.0,
+    twilight_deg: Twilight = -6.0,
+) -> PassesOut:
+    """Passes of one satellite over an observer, with optical visibility."""
+    if days > settings.max_pass_window_days:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"window of {days:g} days exceeds the limit of {settings.max_pass_window_days:g}",
+        )
+    entry = _entry_or_404(session, norad_id)
+    t0 = start or clock()
+    t1 = t0 + timedelta(days=days)
+    observer = _observer(lat, lon, height_m)
+    search = calc.find_passes(
+        cache.get(entry.elements), observer, t0, t1, min_elevation_deg, twilight_deg
+    )
+    passes = []
+    for p in search.passes:
+        culmination = _pass_point(p.culmination)
+        _, sun_el_at_culmination = calc.sun_direction_deg(observer, culmination.time)
+        passes.append(
+            PassOut(
+                rise=_pass_point(p.rise),
+                culmination=culmination,
+                set=_pass_point(p.set),
+                duration_s=(p.set.unix_ns - p.rise.unix_ns) / 1e9,
+                starts_before_window=p.starts_before_window,
+                ends_after_window=p.ends_after_window,
+                visible=p.visible,
+                visible_from=_optional_time(p.visible_from_unix_ns),
+                visible_until=_optional_time(p.visible_until_unix_ns),
+                sunlit_at_culmination=p.sunlit_at_culmination,
+                sun_elevation_at_culmination_deg=sun_el_at_culmination,
+            )
+        )
+    return PassesOut(
+        norad_id=norad_id,
+        name=entry.satellite.object_name,
+        observer=ObserverOut(latitude_deg=lat, longitude_deg=lon, height_m=height_m),
+        start=t0,
+        end=t1,
+        min_elevation_deg=min_elevation_deg,
+        twilight_sun_elevation_deg=twilight_deg,
+        sgp4_status=_status_name(search.status),
+        stopped_at=_optional_time(search.stopped_at_unix_ns),
+        search_step_s=search.step_s,
+        passes=passes,
+        element_epoch=entry.elements.epoch,
+        freshness_at_start=_freshness(entry.elements, t0),
+        freshness_at_end=_freshness(entry.elements, t1),
+    )
+
+
+@router.get(
+    "/sky",
+    response_model=SkyOut,
+    response_class=Response,  # serialised once, as for /positions
+    responses={200: {"content": {"application/json": {}}, "model": SkyOut}},
+)
+def get_sky(
+    session: SessionDep,
+    clock: ClockDep,
+    cache: CacheDep,
+    lat: Latitude,
+    lon: Longitude,
+    height_m: HeightM = 0.0,
+    time: OptionalTime = None,
+    min_elevation_deg: Annotated[float, Query(ge=-5.0, le=89.0)] = 0.0,
+    twilight_deg: Twilight = -6.0,
+) -> Response:
+    """Every catalogued satellite above an observer's horizon at one instant, highest first."""
+    when = time or clock()
+    observer = _observer(lat, lon, height_m)
+    snap = cache.snapshot(session)
+    s = calc.sky(snap.batch, observer, when)
+    sun_az, sun_el = calc.sun_direction_deg(observer, when)
+    dark = sun_el < twilight_deg
+
+    elevation = np.degrees(s.elevation_rad)
+    placed = s.status == 0
+    with np.errstate(invalid="ignore"):  # NaN rows (not placed) compare False
+        up = placed & (elevation >= min_elevation_deg)
+    idx = np.flatnonzero(up)
+    idx = idx[np.argsort(-elevation[idx], kind="stable")]
+    sunlit = s.sunlit[idx]
+    body = SkyOut(
+        time=when,
+        observer=ObserverOut(latitude_deg=lat, longitude_deg=lon, height_m=height_m),
+        min_elevation_deg=min_elevation_deg,
+        twilight_sun_elevation_deg=twilight_deg,
+        sun=SunOut(azimuth_deg=sun_az, elevation_deg=sun_el),
+        observer_in_darkness=dark,
+        count=len(idx),
+        norad_id=snap.norad_id[idx].tolist(),
+        name=[snap.name[i] for i in idx],
+        azimuth_deg=np.degrees(s.azimuth_rad[idx]).tolist(),
+        elevation_deg=elevation[idx].tolist(),
+        range_km=s.range_km[idx].tolist(),
+        range_rate_km_s=s.range_rate_km_s[idx].tolist(),
+        sunlit=sunlit.tolist(),
+        visible=(sunlit & dark).tolist(),
+        freshness=classify_many(snap.epoch_unix_ns[idx], snap.deep_space[idx], when),
+        not_placed=int((~placed).sum()),
+    )
+    return Response(content=body.model_dump_json(), media_type="application/json")

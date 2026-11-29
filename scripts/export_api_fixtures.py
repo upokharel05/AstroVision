@@ -30,6 +30,12 @@ REQUESTS: dict[str, str] = {
         "?start=2026-11-28T12:00:00Z&end=2026-11-28T12:20:00Z&step_s=300"
     ),
     "positions": "/api/v1/positions?time=2026-11-28T12:00:00Z",
+    "passes-25544-boulder": (
+        "/api/v1/satellites/25544/passes?lat=40.015&lon=-105.27&height_m=1655"
+        "&start=2026-11-28T12:00:00Z&days=2&min_elevation_deg=10"
+    ),
+    # During the evening ISS pass over Boulder (dark observer, sunlit ISS).
+    "sky-boulder": "/api/v1/sky?lat=40.015&lon=-105.27&height_m=1655&time=2026-11-29T00:41:36Z",
 }
 
 
