@@ -1,0 +1,55 @@
+{
+  "computed": {
+    "calculated": true,
+    "earth_orientation": "IERS Earth orientation not applied (UT1 = UTC, no polar motion): up to ~420 m east-west and ~15 m additional ground-position error",
+    "method": "SGP4 propagation (Vallado et al. 2006, AIAA 2006-6753) of public GP mean elements. Calculated position, not spacecraft telemetry."
+  },
+  "element_epoch": "2026-11-28T00:58:03.424224Z",
+  "end": "2026-11-28T12:20:00Z",
+  "freshness_at_end": {
+    "element_age_days": 0.47357147888888884,
+    "evaluated_at": "2026-11-28T12:20:00Z",
+    "status": "current"
+  },
+  "freshness_at_start": {
+    "element_age_days": 0.45968259,
+    "evaluated_at": "2026-11-28T12:00:00Z",
+    "status": "current"
+  },
+  "norad_id": 25544,
+  "points": [
+    {
+      "height_km": 415.6818011292071,
+      "latitude_deg": 34.6263218619244,
+      "longitude_deg": -7.5345823869799124,
+      "time": "2026-11-28T12:00:00Z"
+    },
+    {
+      "height_km": 417.4810738669685,
+      "latitude_deg": 45.746617411184886,
+      "longitude_deg": 12.171350056509707,
+      "time": "2026-11-28T12:05:00Z"
+    },
+    {
+      "height_km": 418.8180755401936,
+      "latitude_deg": 51.522246671031496,
+      "longitude_deg": 39.10941350961821,
+      "time": "2026-11-28T12:10:00Z"
+    },
+    {
+      "height_km": 418.9488624125024,
+      "latitude_deg": 49.53316489409954,
+      "longitude_deg": 68.3699063011412,
+      "time": "2026-11-28T12:15:00Z"
+    },
+    {
+      "height_km": 418.06114197932493,
+      "latitude_deg": 40.72863128889074,
+      "longitude_deg": 91.77361701501668,
+      "time": "2026-11-28T12:20:00Z"
+    }
+  ],
+  "sgp4_status": "OK",
+  "start": "2026-11-28T12:00:00Z",
+  "step_s": 300.0
+}

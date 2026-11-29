@@ -120,3 +120,145 @@ button:disabled {
 .detail {
   color: var(--muted);
 }
+
+/* ---- Console layout (Phase 4) ------------------------------------------------------------ */
+.console {
+  max-width: none;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+}
+
+.header-status {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 320px 1fr 360px;
+  gap: 10px;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.sidebar .panel {
+  max-width: none;
+}
+
+.globe-area {
+  position: relative;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.globe {
+  position: absolute;
+  inset: 0;
+}
+
+.metric {
+  margin: 8px 0;
+}
+
+.metric-value {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.subhead {
+  margin: 14px 0 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 11px;
+}
+
+.search {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 8px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.result-list,
+.fetch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fetch-list li {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+.result {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  text-align: left;
+  color: var(--text);
+  border: 1px solid transparent;
+  margin: 2px 0;
+}
+
+.result:hover,
+.result.selected {
+  border-color: var(--accent);
+}
+
+.result-name {
+  font-weight: 600;
+}
+
+.result .badge {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+}
+
+.badge {
+  display: inline-block;
+  border: 1px solid;
+  border-radius: 10px;
+  padding: 0 7px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.sat-name {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+
+.computed-note {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 6px 0 0;
+}

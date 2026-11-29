@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "apogee_altitude_km": 423.31535586261685,
+      "deep_space": false,
+      "epoch": "2026-11-28T00:58:03.424224Z",
+      "freshness": {
+        "element_age_days": 0.45968259,
+        "evaluated_at": "2026-11-28T12:00:00Z",
+        "status": "current"
+      },
+      "inclination_deg": 51.6312,
+      "international_designator": "1998-067A",
+      "name": "ISS (ZARYA)",
+      "norad_id": 25544,
+      "perigee_altitude_km": 413.26344417499007,
+      "period_min": 92.93520698980656
+    },
+    {
+      "apogee_altitude_km": 423.31535586261685,
+      "deep_space": false,
+      "epoch": "2026-11-28T00:58:03.424224Z",
+      "freshness": {
+        "element_age_days": 0.45968259,
+        "evaluated_at": "2026-11-28T12:00:00Z",
+        "status": "current"
+      },
+      "inclination_deg": 51.6312,
+      "international_designator": "2021-066A",
+      "name": "ISS (NAUKA)",
+      "norad_id": 49044,
+      "perigee_altitude_km": 413.26344417499007,
+      "period_min": 92.93520698980656
+    }
+  ],
+  "limit": 50,
+  "offset": 0,
+  "total": 2
+}

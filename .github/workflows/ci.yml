@@ -62,8 +62,8 @@ jobs:
         run: uv sync --all-packages --locked
       - name: Ruff
         run: |
-          uv run ruff format --check engine/python engine/tests/python backend
-          uv run ruff check engine/python engine/tests/python backend
+          uv run ruff format --check engine/python engine/tests/python backend scripts
+          uv run ruff check engine/python engine/tests/python backend scripts
       - name: Mypy
         run: uv run mypy engine/python/astrovision_engine engine/tests/python backend/src backend/tests
       - name: Pytest

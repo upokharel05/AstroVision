@@ -31,7 +31,11 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
   validation, provenance, deduplication and a persisted rate limit; SQLite storage;
   freshness labelling; a REST API for catalogue search, states, ground tracks, look angles
   and positions (`docs/backend.md`).
-- **Next:** Phase 4, the operations console (CesiumJS globe, satellite panels).
+- **Phase 4 (operations console):** complete. A CesiumJS globe showing the full live
+  catalogue (~17 000 objects, offline imagery, no ion token), search, a satellite panel,
+  trajectory and ground track, with every response validated and labelled as calculated.
+  Verified end to end in a headless browser (`docs/frontend.md`).
+- **Next:** Phase 5, observer analysis (pass prediction, visibility).
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload

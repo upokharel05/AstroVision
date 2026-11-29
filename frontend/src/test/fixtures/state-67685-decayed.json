@@ -1,0 +1,19 @@
+{
+  "computed": {
+    "calculated": true,
+    "earth_orientation": "IERS Earth orientation not applied (UT1 = UTC, no polar motion): up to ~420 m east-west and ~15 m additional ground-position error",
+    "method": "SGP4 propagation (Vallado et al. 2006, AIAA 2006-6753) of public GP mean elements. Calculated position, not spacecraft telemetry."
+  },
+  "element_epoch": "2026-11-27T14:20:46.880448Z",
+  "freshness": {
+    "element_age_days": 93.40223518,
+    "evaluated_at": "2027-03-01T00:00:00Z",
+    "status": "stale"
+  },
+  "geodetic": null,
+  "itrf": null,
+  "norad_id": 67685,
+  "sgp4_status": "DECAYED",
+  "teme": null,
+  "time": "2027-03-01T00:00:00Z"
+}

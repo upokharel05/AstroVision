@@ -1,0 +1,23 @@
+{
+  "evaluated_at": "2026-11-28T12:00:00Z",
+  "freshness_counts": {
+    "aging": 0,
+    "current": 18,
+    "stale": 0
+  },
+  "latest_fetches": [
+    {
+      "error_message": "",
+      "finished_at": "2026-11-28T12:00:00Z",
+      "outcome": "success",
+      "provider": "celestrak",
+      "records_accepted": 18,
+      "records_new": 18,
+      "records_received": 18,
+      "records_rejected": 0,
+      "source_group": "stations",
+      "started_at": "2026-11-28T12:00:00Z"
+    }
+  ],
+  "satellites": 18
+}
