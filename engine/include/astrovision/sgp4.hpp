@@ -89,6 +89,22 @@ struct Sgp4InitInputs {
 /// Converts published elements to `sgp4init` inputs, exactly as `twoline2rv` does.
 [[nodiscard]] Sgp4InitInputs to_sgp4_init_inputs(const MeanElements& elements);
 
+/// Mean-orbit quantities as SGP4 itself derives them during initialisation.
+struct MeanOrbit {
+    /// Brouwer (un-Kozai'd) mean motion n̄ [rad/min], recovered from the published Kozai n.
+    double mean_motion_brouwer_rad_min;
+    /// Anomalistic period 2π/n̄ [min].
+    double period_min;
+    /// Mean semi-major axis ā = (n̄·t_u)^(−2/3) [km], with WGS-72 constants.
+    double semi_major_axis_km;
+    /// ā(1 − e) − R and ā(1 + e) − R [km], measured from the WGS-72 equatorial radius
+    /// R = 6378.135 km (a sphere), as SGP4 defines them. These are not geodetic heights.
+    double perigee_altitude_km;
+    double apogee_altitude_km;
+    /// True if SGP4 selected its deep-space (SDP4) branch: period ≥ 225 min.
+    bool deep_space;
+};
+
 namespace detail {
 struct Sgp4Record; // wraps Vallado's elsetrec; defined in sgp4.cpp
 }
@@ -119,6 +135,9 @@ public:
 
     [[nodiscard]] const MeanElements& elements() const noexcept;
     [[nodiscard]] const Sgp4Options& options() const noexcept;
+
+    /// Mean-orbit quantities from SGP4's initialised record (see MeanOrbit).
+    [[nodiscard]] MeanOrbit mean_orbit() const noexcept;
 
 private:
     std::shared_ptr<const detail::Sgp4Record> record_;

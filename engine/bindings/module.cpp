@@ -210,6 +210,17 @@ PYBIND11_MODULE(_core, m) {
             "velocity_teme_km_s",
             [](const av::Sgp4Sample& s) { return to_triple(s.state.velocity_km_s); });
 
+    py::class_<av::MeanOrbit>(m, "MeanOrbit",
+                              "Mean-orbit quantities as SGP4 derives them (WGS-72).\n\n"
+                              "Altitudes are above the WGS-72 equatorial radius,\n"
+                              "not geodetic heights.")
+        .def_readonly("mean_motion_brouwer_rad_min", &av::MeanOrbit::mean_motion_brouwer_rad_min)
+        .def_readonly("period_min", &av::MeanOrbit::period_min)
+        .def_readonly("semi_major_axis_km", &av::MeanOrbit::semi_major_axis_km)
+        .def_readonly("perigee_altitude_km", &av::MeanOrbit::perigee_altitude_km)
+        .def_readonly("apogee_altitude_km", &av::MeanOrbit::apogee_altitude_km)
+        .def_readonly("deep_space", &av::MeanOrbit::deep_space);
+
     py::class_<av::Sgp4Propagator>(m, "Sgp4Propagator",
                                    "SGP4 propagator for one element set (immutable, thread-safe).")
         .def(py::init([](const av::MeanElements& el, av::Sgp4Gravity g, av::Sgp4Mode mode) {
@@ -218,6 +229,7 @@ PYBIND11_MODULE(_core, m) {
              py::arg("elements"), py::arg_v("gravity", av::Sgp4Gravity::wgs72, "Sgp4Gravity.WGS72"),
              py::arg_v("mode", av::Sgp4Mode::afspc, "Sgp4Mode.AFSPC"))
         .def_property_readonly("elements", &av::Sgp4Propagator::elements)
+        .def_property_readonly("mean_orbit", &av::Sgp4Propagator::mean_orbit)
         .def(
             "propagate_minutes",
             [](const av::Sgp4Propagator& p, double minutes) { return p.propagate(minutes); },

@@ -196,6 +196,42 @@ TEST(Sgp4Physics, NoNodalRegressionForPolarOrbit) {
     EXPECT_LT(std::fabs(fitted.raan_rad_day * kRadToDeg), 1e-3); // deg/day
 }
 
+// The engine's mean-orbit summary must equal the independent Kozai → Brouwer derivation above.
+TEST(Sgp4Physics, MeanOrbitMatchesIndependentBrouwerDerivation) {
+    const MeanElements el = test_orbit();
+    const MeanOrbit mo = Sgp4Propagator(el).mean_orbit();
+    const BrouwerMean ref = brouwer_mean(el);
+    EXPECT_NEAR(mo.mean_motion_brouwer_rad_min / ref.n_rad_min, 1.0, 1e-14);
+    EXPECT_NEAR(mo.semi_major_axis_km / (ref.a_er * wgs72::kRadius), 1.0, 1e-14);
+    EXPECT_NEAR(mo.period_min, kTwoPi / ref.n_rad_min, 1e-10);
+    EXPECT_NEAR(mo.perigee_altitude_km,
+                ref.a_er * wgs72::kRadius * (1.0 - el.eccentricity) - wgs72::kRadius, 1e-9);
+    EXPECT_NEAR(mo.apogee_altitude_km,
+                ref.a_er * wgs72::kRadius * (1.0 + el.eccentricity) - wgs72::kRadius, 1e-9);
+    EXPECT_FALSE(mo.deep_space);
+    // The Brouwer period is within ~J2·(R/a)² ≈ 1e-3 of the Kozai period 1440/n.
+    EXPECT_NEAR(mo.period_min / (kMinutesPerDay / el.mean_motion_rev_per_day), 1.0, 2e-3);
+}
+
+// SDP4 is selected for periods ≥ 225 min (Hoots & Roehrich): GEO (1.0027 rev/day) is deep
+// space with ā ≈ 42 164 km; 6.5 rev/day (221.5 min) is not; 6.3 rev/day (228.6 min) is.
+TEST(Sgp4Physics, DeepSpaceBranchStartsAt225Minutes) {
+    MeanElements geo = test_orbit();
+    geo.mean_motion_rev_per_day = 1.00273791;
+    geo.eccentricity = 0.0002;
+    geo.inclination_deg = 0.05;
+    const MeanOrbit g = Sgp4Propagator(geo).mean_orbit();
+    EXPECT_TRUE(g.deep_space);
+    EXPECT_NEAR(g.semi_major_axis_km, 42164.0, 5.0);
+
+    MeanElements below = test_orbit();
+    below.mean_motion_rev_per_day = 6.5;
+    EXPECT_FALSE(Sgp4Propagator(below).mean_orbit().deep_space);
+    MeanElements above = test_orbit();
+    above.mean_motion_rev_per_day = 6.3;
+    EXPECT_TRUE(Sgp4Propagator(above).mean_orbit().deep_space);
+}
+
 // Drag check: with positive B*, the orbit loses energy, so the osculating semi-major axis
 // averaged over an orbit must shrink, and the mean motion must increase.
 TEST(Sgp4Physics, PositiveDragShrinksTheOrbit) {

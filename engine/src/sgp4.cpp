@@ -175,4 +175,17 @@ const MeanElements& Sgp4Propagator::elements() const noexcept { return record_->
 
 const Sgp4Options& Sgp4Propagator::options() const noexcept { return record_->options; }
 
+MeanOrbit Sgp4Propagator::mean_orbit() const noexcept {
+    const elsetrec& s = record_->satrec;
+    // sgp4init sets a = (no_unkozai·tumin)^(−2/3) [ER] and alta/altp = a(1 ± e) − 1 [ER].
+    return MeanOrbit{
+        s.no_unkozai,
+        kTwoPi / s.no_unkozai,
+        s.a * s.radiusearthkm,
+        s.altp * s.radiusearthkm,
+        s.alta * s.radiusearthkm,
+        s.method == 'd',
+    };
+}
+
 } // namespace astrovision

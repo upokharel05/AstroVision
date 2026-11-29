@@ -16,6 +16,7 @@ __all__: list[str] = [
     "JulianDate",
     "LookAngles",
     "MeanElements",
+    "MeanOrbit",
     "Observer",
     "ParseError",
     "Sgp4Gravity",
@@ -247,6 +248,26 @@ class Sgp4Sample:
     @property
     def velocity_teme_km_s(self) -> tuple[float, float, float]: ...
 
+class MeanOrbit:
+    """
+    Mean-orbit quantities as SGP4 derives them (WGS-72).
+
+    Altitudes are above the WGS-72 equatorial radius,
+    not geodetic heights.
+    """
+    @property
+    def apogee_altitude_km(self) -> float: ...
+    @property
+    def deep_space(self) -> bool: ...
+    @property
+    def mean_motion_brouwer_rad_min(self) -> float: ...
+    @property
+    def perigee_altitude_km(self) -> float: ...
+    @property
+    def period_min(self) -> float: ...
+    @property
+    def semi_major_axis_km(self) -> float: ...
+
 class Sgp4Propagator:
     """
     SGP4 propagator for one element set (immutable, thread-safe).
@@ -265,6 +286,8 @@ class Sgp4Propagator:
     ) -> Sgp4Sample: ...
     @property
     def elements(self) -> MeanElements: ...
+    @property
+    def mean_orbit(self) -> MeanOrbit: ...
 
 class TemeEquinox:
     """
