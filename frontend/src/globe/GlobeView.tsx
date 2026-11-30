@@ -15,11 +15,15 @@
  * - Observer site (when set): a separate point collection, so picking never confuses it with a
  *   satellite.
  * - requestRenderMode: frames are drawn only when something changes.
+ * - CesiumWidget, not Viewer: the console uses none of Viewer's widgets, and Viewer pulls in
+ *   Knockout, which evaluates strings at load time and so breaks under the production
+ *   Content-Security-Policy (no 'unsafe-eval').
  */
-import 'cesium/Build/Cesium/Widgets/widgets.css'
+import 'cesium/Build/Cesium/Widgets/CesiumWidget/CesiumWidget.css'
 
 import {
   Cartesian3,
+  CesiumWidget,
   Color,
   ImageryLayer,
   Ion,
@@ -31,7 +35,6 @@ import {
   ScreenSpaceEventHandler,
   ScreenSpaceEventType,
   TileMapServiceImageryProvider,
-  Viewer,
   buildModuleUrl,
   defined,
 } from 'cesium'
@@ -71,7 +74,7 @@ interface Props {
 
 export default function GlobeView({ positions, selectedId, track, observer, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const viewerRef = useRef<Viewer | null>(null)
+  const viewerRef = useRef<CesiumWidget | null>(null)
   const pointsRef = useRef<PointPrimitiveCollection | null>(null)
   const indexRef = useRef<{
     ids: number[]
@@ -89,20 +92,10 @@ export default function GlobeView({ positions, selectedId, track, observer, onSe
   // ---- create / destroy the viewer --------------------------------------------------------
   useEffect(() => {
     if (!container.current) return
-    const viewer = new Viewer(container.current, {
+    const viewer = new CesiumWidget(container.current, {
       baseLayer: ImageryLayer.fromProviderAsync(
         TileMapServiceImageryProvider.fromUrl(buildModuleUrl('Assets/Textures/NaturalEarthII')),
       ),
-      baseLayerPicker: false,
-      geocoder: false,
-      homeButton: false,
-      sceneModePicker: false,
-      navigationHelpButton: false,
-      animation: false,
-      timeline: false,
-      fullscreenButton: false,
-      infoBox: false,
-      selectionIndicator: false,
       requestRenderMode: true,
       maximumRenderTimeChange: Number.POSITIVE_INFINITY,
     })

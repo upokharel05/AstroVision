@@ -23,6 +23,7 @@ from .clock import Clock, system_clock
 from .config import Settings
 from .ingestion.celestrak import CelestrakProvider
 from .ingestion.provider import ElementProvider
+from .ingestion.scheduler import run_scheduler
 from .ingestion.service import IngestionService
 from .log_config import configure_logging
 from .middleware import request_context_middleware
@@ -39,20 +40,6 @@ def make_http_client(settings: Settings) -> httpx2.AsyncClient:
         headers={"User-Agent": settings.celestrak_user_agent},
         follow_redirects=True,
     )
-
-
-async def _scheduler(service: IngestionService, settings: Settings) -> None:
-    """Periodically ingest the configured groups. The service enforces the rate limit."""
-    while True:
-        for group in settings.ingest_groups:
-            try:
-                report = await service.ingest_group(group)
-                log.info(
-                    "scheduled_ingest", group=group, outcome=report.outcome, message=report.message
-                )
-            except Exception:  # never let one failure kill the scheduler
-                log.exception("scheduled_ingest_crashed", group=group)
-        await asyncio.sleep(settings.ingest_min_interval_s)
 
 
 def create_app(
@@ -83,8 +70,18 @@ def create_app(
             settings.ingest_error_backoff_s,
             settings.max_future_epoch_s,
         )
+        # In-process scheduling is for single-process development setups. Deployments run
+        # one dedicated `astrovision schedule` process instead (docs/operations.md).
         task = (
-            asyncio.create_task(_scheduler(app.state.ingestion, settings))
+            asyncio.create_task(
+                run_scheduler(
+                    app.state.ingestion,
+                    settings.ingest_groups,
+                    clock,
+                    settings.ingest_min_interval_s,
+                    settings.ingest_error_backoff_s,
+                )
+            )
             if settings.scheduler_enabled
             else None
         )

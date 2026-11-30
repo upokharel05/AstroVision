@@ -133,7 +133,8 @@ telemetry."*
 | Python | uv workspace (root `pyproject.toml`, one `.venv`, one `uv.lock`); scikit-build-core builds the extension; FastAPI, pydantic v2, pydantic-settings, structlog; pytest, ruff, mypy `--strict` |
 | Validation oracles (tests only) | `sgp4` (Rhodes' port of Vallado), `skyfield` |
 | Frontend | Vite 8, React 19, TypeScript 7, oxlint, Vitest + Testing Library; CesiumJS with offline NaturalEarthII imagery (Phase 4) |
-| CI | GitHub Actions: C++ on MSVC and GCC (Debug + Release), Python on Windows and Linux, frontend on Linux |
+| CI | GitHub Actions: C++ on MSVC and GCC (Debug + Release), Python on Windows and Linux, frontend on Linux; container build + smoke test |
+| Deployment | Docker images (`docker/`): Python 3.12 slim + compiled engine, nginx-unprivileged console and proxy; `compose.yaml` with one ingestion worker (Phase 6, `docs/operations.md`, ADR 0006) |
 
 Departures from the original plan, made during Phase 1:
 - **oxlint instead of ESLint.** create-vite 9 ships it as the default. It is much faster and

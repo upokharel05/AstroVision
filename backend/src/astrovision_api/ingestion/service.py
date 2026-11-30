@@ -86,6 +86,10 @@ class IngestionService:
         self._error_backoff = timedelta(seconds=error_backoff_s)
         self._max_future_epoch = timedelta(seconds=max_future_epoch_s)
 
+    @property
+    def provider_name(self) -> str:
+        return self._provider.name
+
     async def ingest_group(self, group: str) -> IngestReport:
         provider = self._provider.name
         now = self._clock()

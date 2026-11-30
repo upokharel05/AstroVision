@@ -1,0 +1,30 @@
+# Build context for docker/*.Dockerfile (repository root). Keep it small and free of local
+# state: no virtualenvs, build trees, node_modules, databases or secrets.
+.git
+.github
+.venv
+.vscode
+.idea
+**/__pycache__
+**/*.py[cod]
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/build
+**/out
+*.pyd
+*.so
+data
+backend/data
+*.sqlite3
+*.sqlite3-*
+*.db
+.env
+.env.*
+frontend/node_modules
+frontend/dist
+**/*.tsbuildinfo
+docs
+engine/tests
+backend/tests
+scripts

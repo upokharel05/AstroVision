@@ -38,11 +38,22 @@ Run it:
 
 ```powershell
 uv run astrovision ingest stations visual   # fetch now (rate limits still apply)
+uv run astrovision schedule                 # keep ASTROVISION_INGEST_GROUPS current until stopped
+uv run astrovision import file.json --group active   # local OMM JSON, same validation, provider "file"
 uv run astrovision status                   # catalogue size and the last fetch per group
+uv run astrovision backup copy.sqlite3      # consistent online copy, integrity-checked
 ```
 
-Or set `ASTROVISION_SCHEDULER_ENABLED=true` (and `ASTROVISION_INGEST_GROUPS`) to ingest
-periodically inside the API process.
+`schedule` (`ingestion/scheduler.py`) runs one round over the groups, then sleeps until the
+earliest group is due:
+- 2 h after a success;
+- 15 min after a failure;
+- the exact `next_allowed_at` of a skipped group;
+
+clamped to [60 s, 2 h]. SIGTERM is honoured between groups and during the sleep. A crash in one
+group is reported as an error and the next group still runs. Deployments run exactly one
+`schedule` process (`docs/operations.md`). For single-process development,
+`ASTROVISION_SCHEDULER_ENABLED=true` runs the same loop inside the API.
 
 ## 3. Storage (`storage/models.py`)
 
@@ -74,7 +85,7 @@ the class.
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | service and engine versions, plus the engine self-check |
+| `GET /health` | service and engine versions, the engine self-check and a database query; 503 if either fails |
 | `GET /catalog/status` | number of satellites, freshness distribution, last fetch per group |
 | `GET /satellites?q=&limit=&offset=&sort=` | search by name (case-insensitive substring), NORAD ID or designator prefix; `sort=norad_id`, `recently_fetched` or `epoch_desc` |
 | `GET /satellites/{id}` | mean elements, SGP4 mean-orbit summary, provenance, raw OMM record |
@@ -136,6 +147,6 @@ The engine's batch results are bit-identical to the per-satellite path
   east-west. Every response says so.
 - **Ingestion** still builds ORM objects per record (~1 ms each). That's fine every 2 h; a
   Core bulk insert would be faster if it's ever needed.
-- **Single-process scheduler.** Running several API workers with
-  `ASTROVISION_SCHEDULER_ENABLED=true` would make them race for the same fetch. A dedicated
-  ingestion process is the intended deployment (Phase 6).
+- **One scheduler per database.** Two schedulers could both see a group as due and fetch it
+  twice. The deployment runs one dedicated `astrovision schedule` process; don't enable
+  `ASTROVISION_SCHEDULER_ENABLED` in multi-worker API processes.

@@ -65,7 +65,7 @@ jobs:
           uv run ruff format --check engine/python engine/tests/python backend scripts
           uv run ruff check engine/python engine/tests/python backend scripts
       - name: Mypy
-        run: uv run mypy engine/python/astrovision_engine engine/tests/python backend/src backend/tests
+        run: uv run mypy engine/python/astrovision_engine engine/tests/python backend/src backend/tests scripts/smoke_test.py
       - name: Pytest
         run: uv run pytest
       - name: Type stub is up to date
@@ -96,3 +96,42 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  containers:
+    name: Containers (build + smoke test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build images (compose.yaml)
+        uses: docker/bake-action@v6
+        with:
+          source: .
+          files: compose.yaml
+          load: true
+          set: |
+            *.cache-from=type=gha
+            *.cache-to=type=gha,mode=max
+      - name: Start the API and console
+        # Not the ingestion worker: CI never fetches from CelesTrak.
+        run: docker compose up -d --no-build --wait api web
+      - name: Load the committed CelesTrak fixture
+        run: |
+          docker compose run --rm --no-deps \
+            -v "$PWD/engine/tests/data/celestrak:/fixtures:ro" \
+            api astrovision import /fixtures/stations-2026-11-28.json --group stations
+      - name: Smoke test (results must equal the committed API fixtures)
+        run: python3 scripts/smoke_test.py http://127.0.0.1:8080
+      - name: Backup from inside the read-only container
+        run: docker compose exec -T api astrovision backup /data/ci-backup.sqlite3
+      - name: Graceful shutdown
+        run: |
+          docker compose stop
+          docker compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}'
+          codes=$(docker compose ps -a --format '{{.State}}:{{.ExitCode}}' | sort -u | paste -sd' ')
+          [ "$codes" = "exited:0" ] || { echo "::error::expected every container exited:0, got: $codes"; exit 1; }
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color
+      - run: docker compose down -v
+        if: always()

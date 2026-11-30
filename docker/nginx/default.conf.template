@@ -1,0 +1,83 @@
+# AstroVision console + API reverse proxy. Rendered at container start: only ${ASTROVISION_*}
+# variables are substituted (NGINX_ENVSUBST_FILTER), so nginx's own $variables are untouched.
+
+# Per-client request rate for the API. The console needs a few requests per second; the
+# limit stops one client from monopolising the CPU-heavy endpoints (positions, sky, passes).
+# Behind another proxy or load balancer, configure real_ip so this is the end client.
+limit_req_zone $binary_remote_addr zone=astrovision_api:10m rate=20r/s;
+limit_req_status 429;
+
+# Keep a caller's X-Request-ID, otherwise use nginx's own, so proxy and API logs correlate.
+map $http_x_request_id $astrovision_request_id {
+    default $http_x_request_id;
+    ""      $request_id;
+}
+
+log_format astrovision_json escape=json
+    '{"time":"$time_iso8601","request_id":"$astrovision_request_id","remote_addr":"$remote_addr",'
+    '"method":"$request_method","uri":"$request_uri","status":$status,"bytes":$body_bytes_sent,'
+    '"request_time":$request_time,"upstream_time":"$upstream_response_time",'
+    '"user_agent":"$http_user_agent"}';
+
+upstream astrovision_api {
+    server ${ASTROVISION_API_UPSTREAM};
+    keepalive 16;
+}
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    access_log /dev/stdout astrovision_json;
+
+    root /usr/share/nginx/html;
+    client_max_body_size 16k;  # the API is read-only (GET)
+
+    gzip on;
+    gzip_proxied any;
+    gzip_min_length 1024;
+    gzip_types application/json application/javascript text/css image/svg+xml text/plain;
+
+    location /api/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        limit_except GET { deny all; }  # GET implies HEAD
+        limit_req zone=astrovision_api burst=40 nodelay;
+
+        proxy_pass http://astrovision_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $astrovision_request_id;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+    }
+
+    # Vite's hashed bundles never change under the same name.
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Cesium's runtime files (workers, imagery tiles) are not content-hashed.
+    location /cesium/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=86400" always;
+        try_files $uri =404;
+    }
+
+    # The page itself is revalidated, so a new deployment is picked up on the next load.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+}

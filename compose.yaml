@@ -1,0 +1,73 @@
+# AstroVision single-host deployment: console + API + one ingestion worker on one SQLite volume.
+#
+#   docker compose up -d --build          # build and start everything
+#   open http://localhost:8080
+#
+# Configuration, operations and the security model: docs/operations.md.
+
+name: astrovision
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+x-backend-env: &backend-env
+  ASTROVISION_LOG_LEVEL: ${ASTROVISION_LOG_LEVEL:-INFO}
+  ASTROVISION_INGEST_GROUPS: ${ASTROVISION_INGEST_GROUPS:-["active","visual","stations"]}
+  ASTROVISION_CELESTRAK_USER_AGENT: ${ASTROVISION_CELESTRAK_USER_AGENT:-AstroVision/0.1 (satellite tracking; GP data client)}
+
+services:
+  api:
+    <<: *hardening
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    image: astrovision-api:${ASTROVISION_TAG:-latest}
+    environment:
+      <<: *backend-env
+      WEB_CONCURRENCY: ${ASTROVISION_API_WORKERS:-2}
+    volumes: ["astrovision-data:/data"]
+    tmpfs: ["/tmp"]
+    # Not published: only the web container reaches the API.
+    expose: ["8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    stop_grace_period: 30s
+
+  ingest:
+    <<: *hardening
+    image: astrovision-api:${ASTROVISION_TAG:-latest}
+    # Exactly one ingester per database (it owns the CelesTrak rate limit). Never scale it.
+    command: ["astrovision", "schedule"]
+    environment: *backend-env
+    volumes: ["astrovision-data:/data"]
+    tmpfs: ["/tmp"]
+    depends_on:
+      api: { condition: service_healthy }  # the API image is built, and the schema exists
+    # A fetch in progress (up to ~1 min for the full catalogue) is allowed to finish.
+    stop_grace_period: 90s
+
+  web:
+    <<: *hardening
+    build: { context: ., dockerfile: docker/web.Dockerfile }
+    image: astrovision-web:${ASTROVISION_TAG:-latest}
+    ports: ["${ASTROVISION_BIND:-127.0.0.1}:${ASTROVISION_PORT:-8080}:8080"]
+    # The entrypoint renders the config template into conf.d at start (as uid 101).
+    tmpfs: ["/tmp", "/etc/nginx/conf.d:uid=101,gid=101,mode=0755"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  astrovision-data:

@@ -15,7 +15,8 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 | `backend/` | FastAPI service: ingestion, storage, REST API |
 | `frontend/` | Vite + React + TypeScript console (CesiumJS) |
 | `docs/` | Architecture, ADRs, mathematical notes |
-| `scripts/` | Developer helpers (`dev-env.ps1`, `generate-stubs.ps1`) |
+| `docker/`, `compose.yaml` | Container images (API, nginx console) and the single-host deployment |
+| `scripts/` | Developer helpers (`dev-env.ps1`, `generate-stubs.ps1`), fixture generators, the deployment smoke test |
 
 ## Status
 - **Phase 1 (foundation):** complete.
@@ -40,7 +41,21 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
   rise/set to 1 ms) and optical visibility, plus a whole-catalogue "overhead now" view.
   Cross-checked against Skyfield and JPL DE421: identical pass sequences at four sites,
   rise/set within 0.27 s, Sun direction within 0.0094° (`docs/math/observer.md`).
-- **Next:** Phase 6, Docker packaging, deployment and operations documentation.
+- **Phase 6 (deployment and operations):** complete. Two images, an nginx console with an
+  API reverse proxy, and the API with the compiled engine. Compose runs them with a single
+  ingestion worker: read-only, non-root containers, a strict Content-Security-Policy and a
+  GET-only, rate-limited proxy. Operator commands: `schedule`, `import`, verified online
+  `backup`. A CI job builds the images and checks that the Linux container's results are
+  bit-identical to the committed fixtures, which were produced on Windows. Runbook:
+  `docs/operations.md`.
+
+## Run it (Docker)
+```sh
+docker compose up -d --build        # console at http://localhost:8080
+```
+The ingestion worker loads the CelesTrak `active`, `visual` and `stations` groups on first
+start and keeps them current (one fetch per group every 2 h at most). Configuration, security,
+monitoring, backup and upgrades are covered in [`docs/operations.md`](docs/operations.md).
 
 ## Prerequisites
 - **Windows:** Visual Studio 2022 Build Tools, *Desktop development with C++* workload
@@ -49,7 +64,7 @@ Python/FastAPI backend, and a React + CesiumJS operations console.
 - [uv](https://docs.astral.sh/uv/), then `uv tool install cmake` and `uv tool install ninja`
 - Node.js ≥ 22, Git
 
-## Quick start
+## Development quick start
 ```powershell
 # Python environment: builds the C++ extension and installs engine + backend (one .venv)
 uv sync --all-packages
@@ -76,7 +91,8 @@ cmake --preset msvc-debug; cmake --build --preset msvc-debug; ctest --preset msv
 | Area | Commands |
 |---|---|
 | C++ | `ctest --preset <preset>`, warnings are errors |
-| Python | `uv run ruff format --check engine/python engine/tests/python backend`, `uv run ruff check …`, `uv run mypy engine/python/astrovision_engine engine/tests/python backend/src backend/tests`, `uv run pytest` |
+| Python | `uv run ruff format --check engine/python engine/tests/python backend scripts`, `uv run ruff check …`, `uv run mypy engine/python/astrovision_engine engine/tests/python backend/src backend/tests scripts/smoke_test.py`, `uv run pytest` |
+| Containers | `docker compose up -d --wait api web`, import the fixture, `python scripts/smoke_test.py http://127.0.0.1:8080` (`docs/operations.md` §11) |
 | Frontend | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 
 After changing `engine/bindings/`, run `.\scripts\generate-stubs.ps1` to refresh the type stub

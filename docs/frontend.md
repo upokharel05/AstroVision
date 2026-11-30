@@ -40,6 +40,16 @@ track are drawn with a `PolylineCollection` through the API's points, covering h
 orbit back and one orbit ahead. Selecting flies the camera to the satellite once per
 selection. `requestRenderMode` re-renders only on change.
 
+**Content-Security-Policy compatibility (Phase 6).** The production build runs under a
+strict CSP: scripts from `'self'` only, no `eval` (`docs/operations.md` §4). Two consequences
+for the code:
+- The globe is a `CesiumWidget`, not a `Viewer`. Viewer bundles Knockout, which evaluates a
+  string at load time and fails under the policy. The console used none of Viewer's widgets,
+  and dropping it also removed 257 KB from the globe bundle.
+- Zod is configured `jitless` (`api/schemas.ts`), so it never attempts `new Function`.
+
+Cesium still compiles WebAssembly, which the policy allows with `'wasm-unsafe-eval'`.
+
 ## 3. Verification
 
 **Unit and component tests (Vitest, 45).** Schemas, client, pure helpers, and the full `App`

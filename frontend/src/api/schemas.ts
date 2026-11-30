@@ -6,6 +6,10 @@
  */
 import { z } from 'zod'
 
+// Zod can compile object parsers with `new Function`. The production Content-Security-Policy
+// forbids string evaluation (docker/nginx/security-headers.conf), so never even try.
+z.config({ jitless: true })
+
 const isoDateTime = z.string().refine((s) => !Number.isNaN(Date.parse(s)), 'not an ISO date-time')
 
 export const freshnessSchema = z.enum(['current', 'aging', 'stale'])
